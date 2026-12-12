@@ -1,6 +1,6 @@
 # 🪨 Stone Launcher
 
-Lekki, open-source'owy launcher do gry **Minecraft** napisany w C# (.NET 8) z interfejsem Avalonia dla systemów **Windows** oraz **Linux**. Stworzony z myślą o prostocie i wygodzie – bez konieczności ręcznego pobierania i wrzucania modów z przeglądarki.
+Lekki, open-source'owy launcher do gry **Minecraft** napisany w C# (.NET 8) z interfejsem Avalonia dla systemu **Windows**. Stworzony z myślą o prostocie i wygodzie – bez konieczności ręcznego pobierania i wrzucania modów z przeglądarki.
 
 ## ✨ Główne funkcje
 
@@ -8,7 +8,7 @@ Lekki, open-source'owy launcher do gry **Minecraft** napisany w C# (.NET 8) z in
 * **Wbudowany Modrinth:** Przeglądaj i wyszukuj mody bezpośrednio wewnątrz launchera.
 * **Automatyczne dopasowanie:** Wyszukiwarka sama filtruje wyniki na podstawie wybranej przez Ciebie wersji Minecrafta oraz modloadera.
 * **Instalacja jednym kliknięciem:** Kliknięcie **Pobierz** automatycznie pobiera właściwy plik `.jar` bezpośrednio do folderu `mods`.
-* **Gotowy do uruchomienia:** Wydawany jako samodzielne pliki wykonywalne bez konieczności ręcznej instalacji środowiska .NET – **`StoneLauncher.exe`** dla Windowsa oraz **`StoneLauncher` (`linux-x64`)** dla Linuksa.
+* **Gotowy do uruchomienia:** Wydawany jako samodzielny plik wykonywalny bez konieczności ręcznej instalacji środowiska .NET – **`StoneLauncher.exe`** dla Windowsa.
 
 ## 📥 Instalacja
 
@@ -16,18 +16,6 @@ Lekki, open-source'owy launcher do gry **Minecraft** napisany w C# (.NET 8) z in
 1. Przejdź do zakładki [**Releases**](https://github.com) (lub artefaktów kompilacji w GitHub Actions).
 2. Pobierz najnowszy plik **`StoneLauncher.exe`**.
 3. Uruchom pobrany plik (nie wymaga instalatora).
-
-### Linux JESZCZE NIE DZIAŁA
-1. Przejdź do zakładki [**Releases**](https://github.com) (lub pobierz paczkę z artefaktów builda pod `linux-x64`).
-2. Rozpakuj archiwum (jeśli jest spakowane) i nadaj uprawnienia uruchamiania w terminalu:
-   ```bash
-   chmod +x StoneLauncher
-   ```
-3. Uruchom launcher:
-   ```bash
-   ./StoneLauncher
-   ```
-   *(Opcjonalnie: możesz utworzyć skrót `.desktop` wskazujący na plik `StoneLauncher` oraz ikonę `icon.png`, aby wygodnie uruchamiać go z menu aplikacji).*
 
 ## 🔒 Bezpieczeństwo i weryfikacja pliku
 
@@ -39,24 +27,16 @@ Każde oficjalne wydanie **Stone Launchera** jest budowane automatycznie przez *
   ```bash
   gh attestation verify StoneLauncher.exe --owner alanzielinski514961765-del
   ```
-  *(Analogicznie możesz zweryfikować pobrany artefakt/plik dla Linuksa).*
 
 ## 🛠️ Budowanie ze źródła
 
-Wymagania: **.NET 8 SDK** oraz system **Windows** lub **Linux** (`x64`).
+Wymagania: **.NET 8 SDK** oraz system **Windows** (`win-x64`).
 
 ### Windows (`win-x64`)
 ```bash
 git clone [https://github.com](https://github.com)
 cd Stone-Launcher
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish/win-x64
-```
-
-### Linux (`linux-x64`)
-```bash
-git clone [https://github.com](https://github.com)
-cd Stone-Launcher
-dotnet publish -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish/linux-x64
 ```
 
 ## 📄 Licencja
