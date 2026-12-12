@@ -4,10 +4,10 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);CS8602</NoWarn>
     <UseWPF>true</UseWPF>
     <AssemblyName>StoneLauncher</AssemblyName>
     <ApplicationIcon Condition="Exists('stone.ico')">stone.ico</ApplicationIcon>
-
     <Authors>Alanabrelek</Authors>
     <Company>Alanabrelek</Company>
     <Product>Stone Launcher</Product>
@@ -15,7 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="CmlLib.Core" Version="4.1.0" />
+    <PackageReference Include="CmlLib.Core" Version="4.0.7" />
     <Resource Include="stone.ico" Condition="Exists('stone.ico')" />
   </ItemGroup>
 
