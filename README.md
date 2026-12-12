@@ -2,6 +2,11 @@
 
 Lekki, open-source'owy launcher do gry **Minecraft** napisany w C# (.NET 8) z interfejsem Avalonia dla systemu **Windows**. Stworzony z myślą o prostocie i wygodzie – bez konieczności ręcznego pobierania i wrzucania modów z przeglądarki.
 
+## 💻 Wymagania systemowe
+
+* **System operacyjny:** Windows 10 lub Windows 11 (wyłącznie architektura **64-bit** / `x64`).
+* **Dodatkowe oprogramowanie:** Brak wymogu ręcznej instalacji środowiska .NET (plik wydawany jako samodzielny); wymagana Java (zależnie od wersji Minecrafta, np. Java 17 / 21 dla nowszych wydań).
+
 ## ✨ Główne funkcje
 
 * **Obsługa wielu wersji i loaderów:** Pełne wsparcie dla **Vanilla**, **Fabric**, **Forge** oraz **NeoForge**.
