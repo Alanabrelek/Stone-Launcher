@@ -13,7 +13,7 @@ Lekki, open-source'owy launcher do gry **Minecraft** napisany w C# (.NET 8) z in
 ## 📥 Instalacja
 
 ### Windows
-1. Przejdź do zakładki [**Releases**](https://github.com) (lub artefaktów kompilacji w GitHub Actions).
+1. Przejdź do zakładki [**Releases**](https://github.com/Alanabrelek/Stone-Launcher/releases) (lub artefaktów kompilacji w GitHub Actions).
 2. Pobierz najnowszy plik **`StoneLauncher.exe`**.
 3. Uruchom pobrany plik (nie wymaga instalatora).
 
@@ -25,7 +25,7 @@ Każde oficjalne wydanie **Stone Launchera** jest budowane automatycznie przez *
   > *Uwaga:* Ponieważ certyfikat został wygenerowany samodzielnie (self-signed), system Windows SmartScreen może wyświetlić ostrzeżenie przy pierwszym uruchomieniu. Aby uruchomić launcher, kliknij **Więcej informacji → Uruchom mimo to**.
 * **GitHub Build Provenance (Attestations):** Możesz kryptograficznie potwierdzić, że pobrane pliki pochodzą prosto z oficjalnego repozytorium, używając [GitHub CLI](https://github.com):
   ```bash
-  gh attestation verify StoneLauncher.exe --owner alanzielinski514961765-del
+  gh attestation verify StoneLauncher.exe --owner Alanabrelek
   ```
 
 ## 🛠️ Budowanie ze źródła
@@ -34,7 +34,7 @@ Wymagania: **.NET 8 SDK** oraz system **Windows** (`win-x64`).
 
 ### Windows (`win-x64`)
 ```bash
-git clone [https://github.com](https://github.com)
+git clone [https://github.com/Alanabrelek/Stone-Launcher.git](https://github.com/Alanabrelek/Stone-Launcher.git)
 cd Stone-Launcher
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish/win-x64
 ```
