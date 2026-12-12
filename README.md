@@ -1,49 +1,123 @@
-# 🪨 Stone Launcher
+# Stone Launcher
 
-Lekki, open-source'owy launcher do gry **Minecraft** napisany w C# (.NET 8) z interfejsem Avalonia dla systemu **Windows**. Stworzony z myślą o prostocie i wygodzie – bez konieczności ręcznego pobierania i wrzucania modów z przeglądarki.
+Launcher stworzony przez **Alanabrelek** w oparciu o **.NET 8** oraz **Avalonia UI**, przeznaczony dla systemów **Windows 10 / 11 (x64)** i wymagający środowiska uruchomieniowego **Java 17 lub Java 21**.
 
-## 💻 Wymagania systemowe
+---
 
-* **System operacyjny:** Windows 10 lub Windows 11 (wyłącznie architektura **64-bit** / `x64`).
-* **Dodatkowe oprogramowanie:** Brak wymogu ręcznej instalacji środowiska .NET (plik wydawany jako samodzielny); wymagana Java (zależnie od wersji Minecrafta, np. Java 17 / 21 dla nowszych wydań).
+## Wymagania
 
-## ✨ Główne funkcje
+* **System operacyjny:** Windows 10 lub Windows 11 (architektura `x64`)
+* **Środowisko uruchomieniowe:** Java 17 lub Java 21 (zainstalowana w systemie lub udostępniona dla launchera)
+* **Narzędzia weryfikacji:** **GitHub CLI** (`gh`) oraz wbudowane w Windows narzędzie `certutil`
+* **Do budowy ze źródeł:** SDK **.NET 8** oraz **Git**
 
-* **Obsługa wielu wersji i loaderów:** Pełne wsparcie dla **Vanilla**, **Fabric**, **Forge** oraz **NeoForge**.
-* **Wbudowany Modrinth:** Przeglądaj i wyszukuj mody bezpośrednio wewnątrz launchera.
-* **Automatyczne dopasowanie:** Wyszukiwarka sama filtruje wyniki na podstawie wybranej przez Ciebie wersji Minecrafta oraz modloadera.
-* **Instalacja jednym kliknięciem:** Kliknięcie **Pobierz** automatycznie pobiera właściwy plik `.jar` bezpośrednio do folderu `mods`.
-* **Gotowy do uruchomienia:** Wydawany jako samodzielny plik wykonywalny bez konieczności ręcznej instalacji środowiska .NET – **`StoneLauncher.exe`** dla Windowsa.
+---
 
-## 📥 Instalacja
+## Poradnik krok po kroku: przejście do folderu, instalacja `gh`, logowanie i weryfikacja `StoneLauncher.exe`
 
-### Windows
-1. Przejdź do zakładki [**Releases**](https://github.com/Alanabrelek/Stone-Launcher/releases) (lub artefaktów kompilacji w GitHub Actions).
-2. Pobierz najnowszy plik **`StoneLauncher.exe`**.
-3. Uruchom pobrany plik (nie wymaga instalatora).
+### 1. Przejście do folderu z plikiem `StoneLauncher.exe`
 
-## 🔒 Bezpieczeństwo i weryfikacja pliku
+Zanim uruchomisz weryfikację, upewnij się, że w Wierszu polecenia (`CMD`) znajdujesz się w folderze, w którym leży `StoneLauncher.exe` (np. po wypakowaniu na Pulpit):
 
-Każde oficjalne wydanie **Stone Launchera** jest budowane automatycznie przez **GitHub Actions** bezpośrednio z publicznego kodu źródłowego w tym repozytorium.
-
-* **Podpis cyfrowy (Windows):** Plik `StoneLauncher.exe` jest podpisany certyfikatem wystawionym na twórcę **`Alanabrelek`**, co gwarantuje, że plik nie został zmodyfikowany po kompilacji.
-  > *Uwaga:* Ponieważ certyfikat został wygenerowany samodzielnie (self-signed), system Windows SmartScreen może wyświetlić ostrzeżenie przy pierwszym uruchomieniu. Aby uruchomić launcher, kliknij **Więcej informacji → Uruchom mimo to**.
-* **GitHub Build Provenance (Attestations):** Możesz kryptograficznie potwierdzić, że pobrane pliki pochodzą prosto z oficjalnego repozytorium, używając [GitHub CLI](https://github.com):
-  ```bash
-  gh attestation verify StoneLauncher.exe --owner Alanabrelek
-  ```
-
-## 🛠️ Budowanie ze źródła
-
-Wymagania: **.NET 8 SDK** oraz system **Windows** (`win-x64`).
-
-### Windows (`win-x64`)
-```bash
-git clone [https://github.com/Alanabrelek/Stone-Launcher.git](https://github.com/Alanabrelek/Stone-Launcher.git)
-cd Stone-Launcher
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish/win-x64
+```cmd
+cd Desktop
+dir
 ```
 
-## 📄 Licencja
+* Jeśli plik leży w podfolderze na Pulpicie, wejdź do niego komendą `cd nazwa_folderu`.
+* Jeśli plik znajduje się na innym dysku niż bieżący, użyj `cd /d D:\sciezka\do\folderu`.
+* Sprawdź na liście `dir`, czy plik `StoneLauncher.exe` jest widoczny w bieżącym katalogu.
 
-Projekt jest udostępniany na licencji **MIT** – szczegóły w pliku [LICENSE](LICENSE).
+### 2. Instalacja GitHub CLI (`gh`)
+
+Jeśli nie masz jeszcze zainstalowanego narzędzia **GitHub CLI** (`gh`), wpisz w `CMD`:
+
+```cmd
+winget install --id GitHub.cli
+```
+
+* Jeśli `winget` zapyta o akceptację regulaminu źródła (`msstore`), wpisz `y` i zatwierdź klawiszem `Enter`.
+* Po zakończeniu instalacji zamknij stare okno `CMD` i otwórz **nowe**, aby wczytało świeżą zmienną środowiskową `PATH`.
+
+Sprawdź, czy `gh` działa:
+
+```cmd
+gh --version
+```
+
+### 3. Logowanie do konta GitHub
+
+Jeśli `gh` prosi o zalogowanie lub token, uruchom:
+
+```cmd
+gh auth login
+```
+
+1. Wybierz **GitHub.com** oraz preferowany protokół (np. **HTTPS**).
+2. Otwórz podany link w przeglądarce lub wpisz jednorazowy kod wygenerowany w `CMD` na stronie autoryzacji urządzenia.
+3. Potwierdź dostęp dla **GitHub CLI** na swoim koncie (`Alanabrelek`).
+
+Sprawdź status logowania w `CMD`:
+
+```cmd
+gh auth status
+```
+
+### 4. Weryfikacja poświadczenia (`gh attestation verify`)
+
+Będąc w folderze z plikiem `StoneLauncher.exe`, uruchom weryfikację poświadczenia:
+
+```cmd
+gh attestation verify StoneLauncher.exe --owner Alanabrelek
+```
+
+> **Uwaga:** Weryfikacja `gh attestation verify` zadziała dla plików posiadających wygenerowane poświadczenie (attestation) w GitHub Actions. Jeśli plik był podpisywany lokalnie certyfikatem (np. plikiem `.pfx`) lub nie ma wygenerowanego poświadczenia w chmurze, możesz dodatkowo zweryfikować jego integralność sumą kontrolną SHA-256.
+
+### 5. Weryfikacja sumy kontrolnej SHA-256 (`certutil`)
+
+Aby sprawdzić hasz SHA-256 pliku `StoneLauncher.exe` bezpośrednio w `CMD`, wpisz:
+
+```cmd
+certutil -hashfile StoneLauncher.exe SHA256
+```
+
+Porównaj wypisany ciąg znaków szesnastkowych z oczekiwaną sumą SHA-256 opublikowaną przy wydaniu.
+
+---
+
+## Uruchomienie i budowanie ze źródeł (`.NET 8` / `Avalonia`)
+
+1. Sklonuj repozytorium i wejdź do jego katalogu:
+
+```cmd
+git clone [https://github.com/Alanabrelek/Stone-Launcher.git](https://github.com/Alanabrelek/Stone-Launcher.git)
+cd Stone-Launcher
+```
+
+2. Sprawdź zainstalowane SDK `.NET 8`:
+
+```cmd
+dotnet --info
+```
+
+3. Przywróć zależności i zbuduj aplikację w trybie `Release`:
+
+```cmd
+dotnet restore
+dotnet build -c Release
+```
+
+---
+
+## Rozwiązywanie najczęstszych problemów
+
+* **`'gh' is not recognized as an internal or external command`** — GitHub CLI nie jest jeszcze zainstalowane albo wpisujesz polecenie w tym samym oknie `CMD`, które było otwarte przed instalacją. Zamknij `CMD`, otwórz nowe okno i wpisz `gh --version`.
+* **`To get started with GitHub CLI, please run: gh auth login`** — nie jesteś jeszcze zalogowany w `gh`. Wykonaj `gh auth login` i dokończ autoryzację w przeglądarce.
+* **`open StoneLauncher.exe: Nie można odnaleźć określonego pliku`** — nie jesteś w folderze z plikiem `StoneLauncher.exe`. Przejdź do właściwego katalogu poleceniem `cd` (np. `cd Desktop`) i sprawdź obecność pliku komendą `dir`.
+* **Brak poświadczenia dla pliku w `gh attestation verify`** — sprawdź, czy dla tego wydania wygenerowano poświadczenie w workflow; w razie potrzeby użyj `certutil -hashfile StoneLauncher.exe SHA256`.
+
+---
+
+## Licencja
+
+Projekt jest udostępniany na licencji **MIT** — szczegóły znajdują się w pliku `LICENSE`.
