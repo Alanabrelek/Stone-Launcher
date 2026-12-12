@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly MojangVanillaService _mojangVanillaService;
     private readonly JavaRuntimeManager _javaRuntimeManager;
     private CancellationTokenSource? _cts;
+    private int _sessionLaunches;
 
     public MainWindow()
     {
@@ -43,7 +44,7 @@ public partial class MainWindow : Window
 
         PopulateVersionsList(_config.GameVersion);
         ApplyConfigToUi();
-        ShowView(HomeView);
+        ShowSection("Dom");
         _ = SyncMojangVersionsInBackgroundAsync();
     }
 
@@ -79,35 +80,45 @@ public partial class MainWindow : Window
                     .ToList();
 
                 VersionComboBox.ItemsSource = sorted;
+                VersionsStatTextBlock.Text = sorted.Count.ToString();
+
                 if (!string.IsNullOrWhiteSpace(currentSelected) && sorted.Contains(currentSelected))
                 {
                     VersionComboBox.SelectedItem = currentSelected;
                 }
+
+                RefreshSummaryCards();
             });
         }
         catch
         {
-            // Brak internetu przy starcie nie blokuje launchera
         }
     }
 
-    private void ShowView(UIElement activeView)
+    private void ShowSection(string sectionName)
     {
-        HomeView.Visibility = activeView == HomeView ? Visibility.Visible : Visibility.Collapsed;
-        ServersView.Visibility = activeView == ServersView ? Visibility.Visible : Visibility.Collapsed;
-        ModrinthView.Visibility = activeView == ModrinthView ? Visibility.Visible : Visibility.Collapsed;
-        SettingsView.Visibility = activeView == SettingsView ? Visibility.Visible : Visibility.Collapsed;
+        HomeStagePanel.Visibility = sectionName == "Dom" ? Visibility.Visible : Visibility.Collapsed;
+        VersionsPanel.Visibility = sectionName == "Wersje" ? Visibility.Visible : Visibility.Collapsed;
+        LoadersPanel.Visibility = sectionName == "Loadery" ? Visibility.Visible : Visibility.Collapsed;
+        PluginsPanel.Visibility = sectionName == "Pluginy" ? Visibility.Visible : Visibility.Collapsed;
+        ServersPanel.Visibility = sectionName == "Serwery" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanel.Visibility = sectionName == "Ustawienia" ? Visibility.Visible : Visibility.Collapsed;
+
+        RefreshSummaryCards();
     }
 
-    private void NavHome_Click(object sender, RoutedEventArgs e) => ShowView(HomeView);
-    private void NavServers_Click(object sender, RoutedEventArgs e) => ShowView(ServersView);
-    private void NavModrinth_Click(object sender, RoutedEventArgs e) => ShowView(ModrinthView);
-    private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowView(SettingsView);
+    private void NavHome_Click(object sender, RoutedEventArgs e) => ShowSection("Dom");
+    private void NavVersions_Click(object sender, RoutedEventArgs e) => ShowSection("Wersje");
+    private void NavLoaders_Click(object sender, RoutedEventArgs e) => ShowSection("Loadery");
+    private void NavPlugins_Click(object sender, RoutedEventArgs e) => ShowSection("Pluginy");
+    private void NavServers_Click(object sender, RoutedEventArgs e) => ShowSection("Serwery");
+    private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowSection("Ustawienia");
 
     private void PopulateVersionsList(string? preferredVersion)
     {
         List<string> versions = LauncherConfig.LoadAvailableVersions(_gameDirectory);
         VersionComboBox.ItemsSource = versions;
+        VersionsStatTextBlock.Text = versions.Count.ToString();
 
         if (!string.IsNullOrWhiteSpace(preferredVersion) && versions.Contains(preferredVersion))
         {
@@ -117,13 +128,14 @@ public partial class MainWindow : Window
         {
             VersionComboBox.SelectedIndex = 0;
         }
+
+        RefreshSummaryCards();
     }
 
     private void ApplyConfigToUi()
     {
         UsernameTextBox.Text = _config.Username;
         ServerTextBox.Text = _config.ServerAddress ?? string.Empty;
-        UpdateServerLabel(ServerTextBox.Text);
         RamSlider.Value = Math.Clamp(_config.RamMb, RamSlider.Minimum, RamSlider.Maximum);
         JavaPathTextBox.Text = _config.JavaExePath;
 
@@ -135,13 +147,25 @@ public partial class MainWindow : Window
                 break;
             }
         }
+
+        RefreshSummaryCards();
     }
 
-    private void UpdateServerLabel(string? server)
+    private void RefreshSummaryCards()
     {
+        string nick = string.IsNullOrWhiteSpace(UsernameTextBox.Text) ? "ALANABRELEK" : UsernameTextBox.Text.Trim();
+        string ver = VersionComboBox.SelectedItem?.ToString() ?? _config.GameVersion;
+        string loader = (LoaderComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? _config.Loader;
+        int ram = (int)Math.Round(RamSlider.Value);
+        string? server = string.IsNullOrWhiteSpace(ServerTextBox.Text) ? null : ServerTextBox.Text.Trim();
+
+        PlayerBadgeTextBlock.Text = $"Gracz: {nick}";
+        ActiveProfileSummaryTextBlock.Text = $"{ver} • {loader}";
         ServerInfoTextBlock.Text = string.IsNullOrWhiteSpace(server)
             ? "Serwer: brak (menu główne gry)"
-            : $"Serwer: {server.Trim()}";
+            : $"Serwer: {server}";
+        RamStatTextBlock.Text = $"{ram} MB";
+        LaunchesStatTextBlock.Text = _sessionLaunches.ToString();
     }
 
     private LauncherConfig ReadConfigFromUi()
@@ -149,9 +173,8 @@ public partial class MainWindow : Window
         string selectedLoader = (LoaderComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Forge";
         string selectedVersion = VersionComboBox.SelectedItem?.ToString() ?? "1.21.3";
         string? server = string.IsNullOrWhiteSpace(ServerTextBox.Text) ? null : ServerTextBox.Text.Trim();
-        UpdateServerLabel(server);
 
-        return new LauncherConfig
+        var cfg = new LauncherConfig
         {
             Username = string.IsNullOrWhiteSpace(UsernameTextBox.Text) ? "ALANABRELEK" : UsernameTextBox.Text.Trim(),
             GameVersion = selectedVersion,
@@ -160,9 +183,11 @@ public partial class MainWindow : Window
             RamMb = (int)Math.Round(RamSlider.Value),
             JavaExePath = JavaPathTextBox.Text.Trim()
         };
-    }
 
-    private async void LaunchButton_Click(object sender, RoutedEventArgs e)
+        RefreshSummaryCards();
+        return cfg;
+    }
+        private async void LaunchButton_Click(object sender, RoutedEventArgs e)
     {
         LauncherConfig current = ReadConfigFromUi();
 
@@ -219,6 +244,9 @@ public partial class MainWindow : Window
                 RamMb: current.RamMb,
                 ServerAddress: current.ServerAddress,
                 GameAndJvmArguments: customArgs);
+
+            _sessionLaunches++;
+            RefreshSummaryCards();
 
             AppendConsoleLine($"Uruchamianie {current.GameVersion} ({current.Loader}) jako {current.Username} ({current.RamMb} MB)...");
             int exitCode = await _gameRunnerService.RunAsync(launchRequest, progress, _cts.Token);
