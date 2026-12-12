@@ -15,7 +15,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Convert stone.png to stone.ico if present
         shell: pwsh
@@ -55,7 +55,7 @@ jobs:
           }
 
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "8.0.x"
 
@@ -64,7 +64,7 @@ jobs:
 
       - name: Build and publish StoneLauncher.exe
         run: dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish
-        
+
       - name: Sign StoneLauncher.exe if secret provided
         if: env.PFX_BASE64 != ''
         env:
@@ -101,7 +101,7 @@ jobs:
           }
 
           if (-not $signed) {
-            Write-Warning "Serwery timestamp nie odpowiedzialy — podpisuje plik bez znacznika czasu."
+            Write-Warning "Serwery timestamp nie odpowiedzialy - podpisuje plik bez znacznika czasu."
             & $signTool.FullName sign /f $pfxPath /p $passArg /fd SHA256 ".\publish\StoneLauncher.exe"
             if ($LASTEXITCODE -ne 0) {
               throw "Nie udalo sie podpisac pliku StoneLauncher.exe."
@@ -109,7 +109,7 @@ jobs:
           }
 
           Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
-          
+
       - name: Verify StoneLauncher.exe
         shell: pwsh
         run: |
@@ -133,12 +133,12 @@ jobs:
           }
 
       - name: Generate build provenance attestation
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: './publish/StoneLauncher.exe'
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: StoneLauncher-win-x64
           path: ./publish/StoneLauncher.exe
