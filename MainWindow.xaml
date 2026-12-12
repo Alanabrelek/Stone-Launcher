@@ -3,55 +3,61 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Stone Launcher"
         Height="740"
-        Width="1120"
+        Width="1160"
         MinHeight="640"
-        MinWidth="920"
+        MinWidth="960"
         WindowStartupLocation="CenterScreen"
-        Background="#0B132B"
-        Foreground="#F8FAFC"
+        Background="#111316"
+        Foreground="#F1F3F5"
         FontFamily="Segoe UI">
 
     <Window.Resources>
-        <LinearGradientBrush x:Key="MainBgBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#0B132B" Offset="0"/>
-            <GradientStop Color="#132247" Offset="0.55"/>
-            <GradientStop Color="#1C2541" Offset="1"/>
+        <LinearGradientBrush x:Key="StoneBgBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#101215" Offset="0"/>
+            <GradientStop Color="#171A1F" Offset="0.55"/>
+            <GradientStop Color="#1F232A" Offset="1"/>
         </LinearGradientBrush>
 
-        <SolidColorBrush x:Key="SidebarBg" Color="#090F22"/>
-        <SolidColorBrush x:Key="CardBg" Color="#162447"/>
-        <SolidColorBrush x:Key="InputBg" Color="#1F315C"/>
-        <SolidColorBrush x:Key="PopupBg" Color="#111C38"/>
-        <SolidColorBrush x:Key="HoverBg" Color="#293F73"/>
-        <SolidColorBrush x:Key="BorderLine" Color="#2C4275"/>
-        <SolidColorBrush x:Key="TextMain" Color="#F8FAFC"/>
-        <SolidColorBrush x:Key="TextMuted" Color="#9FB3D9"/>
-        <SolidColorBrush x:Key="AccentPink" Color="#F43F5E"/>
-        <SolidColorBrush x:Key="AccentGold" Color="#F59E0B"/>
-        <SolidColorBrush x:Key="AccentGreen" Color="#10B981"/>
+        <SolidColorBrush x:Key="StoneBarBg" Color="#181B20"/>
+        <SolidColorBrush x:Key="StoneCardBg" Color="#1F232A"/>
+        <SolidColorBrush x:Key="StoneTileBg" Color="#262B34"/>
+        <SolidColorBrush x:Key="StoneInputBg" Color="#2A303B"/>
+        <SolidColorBrush x:Key="StonePopupBg" Color="#191D23"/>
+        <SolidColorBrush x:Key="StoneHoverBg" Color="#343B48"/>
+        <SolidColorBrush x:Key="StoneBorder" Color="#3A414E"/>
+        <SolidColorBrush x:Key="StoneBorderBright" Color="#555F72"/>
+        <SolidColorBrush x:Key="TextMain" Color="#F1F3F5"/>
+        <SolidColorBrush x:Key="TextMuted" Color="#9AA3B2"/>
+        <SolidColorBrush x:Key="AccentStone" Color="#D97724"/>
+        <SolidColorBrush x:Key="AccentStoneHover" Color="#EB8A34"/>
+        <SolidColorBrush x:Key="AccentMoss" Color="#4ADE80"/>
 
-        <Style x:Key="NavButton" TargetType="Button">
+        <Style x:Key="TopNavBtn" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#CBD5E1"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="18,12"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Foreground" Value="#B4BDCB"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="13,6"/>
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="BtnBorder"
+                        <Border x:Name="NavBorder"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="8"
-                                Margin="10,2"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Background" Value="#1B2B54"/>
-                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter TargetName="NavBorder" Property="Background" Value="{StaticResource StoneTileBg}"/>
+                                <Setter TargetName="NavBorder" Property="BorderBrush" Value="{StaticResource StoneBorder}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -59,29 +65,29 @@
             </Setter>
         </Style>
 
-        <Style x:Key="CardBox" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource CardBg}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderLine}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="10"/>
-            <Setter Property="Padding" Value="18"/>
+        <Style x:Key="StonePanel" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource StoneCardBg}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource StoneBorder}"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="16"/>
         </Style>
 
-        <Style x:Key="DarkInput" TargetType="TextBox">
-            <Setter Property="Background" Value="{StaticResource InputBg}"/>
+        <Style x:Key="StoneInput" TargetType="TextBox">
+            <Setter Property="Background" Value="{StaticResource StoneInputBg}"/>
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderLine}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource StoneBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,7"/>
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="CaretBrush" Value="{StaticResource AccentGold}"/>
+            <Setter Property="CaretBrush" Value="{StaticResource AccentStone}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6">
+                                CornerRadius="4">
                             <ScrollViewer x:Name="PART_ContentHost" Margin="2,0" VerticalAlignment="Center"/>
                         </Border>
                     </ControlTemplate>
@@ -89,8 +95,8 @@
             </Setter>
         </Style>
 
-        <Style x:Key="DarkComboItem" TargetType="ComboBoxItem">
-            <Setter Property="Background" Value="{StaticResource PopupBg}"/>
+        <Style x:Key="StoneComboItem" TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="{StaticResource StonePopupBg}"/>
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
             <Setter Property="Padding" Value="10,7"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -104,11 +110,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource HoverBg}"/>
-                                <Setter Property="Foreground" Value="{StaticResource AccentGold}"/>
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource StoneHoverBg}"/>
+                                <Setter Property="Foreground" Value="{StaticResource AccentStoneHover}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="ItemBorder" Property="Background" Value="#233766"/>
+                                <Setter TargetName="ItemBorder" Property="Background" Value="#2E3542"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -116,15 +122,15 @@
             </Setter>
         </Style>
 
-        <Style x:Key="DarkCombo" TargetType="ComboBox">
-            <Setter Property="Background" Value="{StaticResource InputBg}"/>
+        <Style x:Key="StoneCombo" TargetType="ComboBox">
+            <Setter Property="Background" Value="{StaticResource StoneInputBg}"/>
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderLine}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource StoneBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,6"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="IsEditable" Value="False"/>
-            <Setter Property="ItemContainerStyle" Value="{StaticResource DarkComboItem}"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource StoneComboItem}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBox">
@@ -138,7 +144,7 @@
                                         <Border Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                 BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                 BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                                CornerRadius="6">
+                                                CornerRadius="4">
                                             <Grid Margin="10,0">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
@@ -167,10 +173,10 @@
                                    AllowsTransparency="True"
                                    Focusable="False"
                                    PopupAnimation="Slide">
-                                <Border Background="{StaticResource PopupBg}"
-                                        BorderBrush="{StaticResource BorderLine}"
+                                <Border Background="{StaticResource StonePopupBg}"
+                                        BorderBrush="{StaticResource StoneBorder}"
                                         BorderThickness="1"
-                                        CornerRadius="6"
+                                        CornerRadius="4"
                                         MinWidth="{TemplateBinding ActualWidth}"
                                         MaxHeight="240"
                                         Margin="0,4,0,0">
@@ -185,12 +191,13 @@
             </Setter>
         </Style>
 
-        <Style x:Key="ActionBtn" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource InputBg}"/>
+        <Style x:Key="StoneBtn" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource StoneTileBg}"/>
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderLine}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource StoneBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -198,13 +205,14 @@
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
+                                CornerRadius="4"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="{StaticResource HoverBg}"/>
+                                <Setter Property="Background" Value="{StaticResource StoneHoverBg}"/>
+                                <Setter Property="BorderBrush" Value="{StaticResource StoneBorderBright}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.45"/>
@@ -215,24 +223,28 @@
             </Setter>
         </Style>
 
-        <Style x:Key="LaunchBtn" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource AccentGold}"/>
-            <Setter Property="Foreground" Value="#0B132B"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Padding" Value="26,11"/>
+        <Style x:Key="PlayStoneBtn" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource AccentStone}"/>
+            <Setter Property="Foreground" Value="#111316"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AccentStoneHover}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontWeight" Value="Black"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Padding" Value="18,12"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}"
-                                CornerRadius="8"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#FBBF24"/>
+                                <Setter Property="Background" Value="{StaticResource AccentStoneHover}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.45"/>
@@ -243,222 +255,88 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <Grid Background="{StaticResource MainBgBrush}">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="210"/>
-            <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
 
-        <Border Grid.Column="0" Background="{StaticResource SidebarBg}" BorderBrush="{StaticResource BorderLine}" BorderThickness="0,0,1,0">
+    <Grid Background="{StaticResource StoneBgBrush}" Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="54"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="34"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0"
+                Background="{StaticResource StoneBarBg}"
+                BorderBrush="{StaticResource StoneBorder}"
+                BorderThickness="1.5"
+                CornerRadius="6"
+                Padding="14,0">
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <StackPanel Grid.Row="0" Margin="20,22,20,18">
-                    <TextBlock Text="STONE" FontSize="24" FontWeight="ExtraBold" Foreground="{StaticResource AccentPink}"/>
-                    <TextBlock Text="LAUNCHER" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMuted}" Margin="0,-2,0,0"/>
-                </StackPanel>
-
-                <StackPanel Grid.Row="1">
-                    <Button x:Name="NavHomeButton" Content="Główna" Style="{StaticResource NavButton}" Click="NavHome_Click"/>
-                    <Button x:Name="NavServersButton" Content="Serwery" Style="{StaticResource NavButton}" Click="NavServers_Click"/>
-                    <Button x:Name="NavModrinthButton" Content="Modrinth" Style="{StaticResource NavButton}" Click="NavModrinth_Click"/>
-                    <Button x:Name="NavSettingsButton" Content="Ustawienia" Style="{StaticResource NavButton}" Click="NavSettings_Click"/>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <Grid Grid.Column="1" Margin="24,20,24,16">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="14"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="12"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <StackPanel Grid.Row="0">
-                <TextBlock Text="Stone Launcher" FontSize="26" FontWeight="Bold" Foreground="{StaticResource TextMain}"/>
-            </StackPanel>
-
-            <ScrollViewer x:Name="HomeView" Grid.Row="2" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,14">
-                        <StackPanel>
-                            <TextBlock Text="PROFIL, WERSJA I LOADER" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentGold}" Margin="0,0,0,12"/>
-
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="12"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="12"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Nick gracza" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,0,4"/>
-                                    <TextBox x:Name="UsernameTextBox" Style="{StaticResource DarkInput}"/>
-                                </StackPanel>
-
-                                <StackPanel Grid.Column="2">
-                                    <Grid Margin="0,0,0,4">
-                                        <TextBlock Text="Wersja gry" Foreground="{StaticResource TextMuted}" FontSize="12"/>
-                                        <Button Content="Odśwież" HorizontalAlignment="Right" Background="Transparent" BorderThickness="0"
-                                                Foreground="{StaticResource AccentGold}" FontSize="11" Cursor="Hand" Click="RefreshVersions_Click"/>
-                                    </Grid>
-                                    <ComboBox x:Name="VersionComboBox" Style="{StaticResource DarkCombo}"/>
-                                </StackPanel>
-
-                                <StackPanel Grid.Column="4">
-                                    <TextBlock Text="Loader" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,0,4"/>
-                                    <ComboBox x:Name="LoaderComboBox" Style="{StaticResource DarkCombo}" SelectedIndex="0">
-                                        <ComboBoxItem Content="Forge"/>
-                                        <ComboBoxItem Content="NeoForge"/>
-                                        <ComboBoxItem Content="Fabric"/>
-                                        <ComboBoxItem Content="Vanilla"/>
-                                    </ComboBox>
-                                </StackPanel>
-                            </Grid>
-
-                            <TextBlock x:Name="ServerInfoTextBlock" Text="Serwer: brak (menu główne gry)" Foreground="{StaticResource TextMuted}" FontSize="12.5"/>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource CardBox}">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="10"/>
-                                <RowDefinition Height="190"/>
-                            </Grid.RowDefinitions>
-                            <DockPanel Grid.Row="0" LastChildFill="False">
-                                <TextBlock Text="LOGI URUCHOMIENIA I INSTALATORA" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentGold}" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                                <Button Content="Wyczyść logi" Style="{StaticResource ActionBtn}" Click="ClearLogs_Click" DockPanel.Dock="Right" Padding="10,4"/>
-                            </DockPanel>
-                            <Border Grid.Row="2" Background="#090F20" BorderBrush="{StaticResource BorderLine}" BorderThickness="1" CornerRadius="6" Padding="10">
-                                <TextBox x:Name="ConsoleTextBox"
-                                         IsReadOnly="True"
-                                         TextWrapping="Wrap"
-                                         VerticalScrollBarVisibility="Auto"
-                                         Background="Transparent"
-                                         BorderThickness="0"
-                                         Foreground="#E2E8F0"
-                                         FontFamily="Consolas"
-                                         FontSize="12"/>
-                            </Border>
-                        </Grid>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
-            <Border x:Name="ServersView" Grid.Row="2" Style="{StaticResource CardBox}" Visibility="Collapsed">
-                <StackPanel>
-                    <TextBlock Text="SZYBKIE ŁĄCZENIE Z SERWEREM" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentGold}" Margin="0,0,0,12"/>
-                    <TextBlock Text="Adres serwera (np. play.example.pl:25565 — puste = menu główne)" Foreground="{StaticResource TextMuted}" FontSize="12.5" Margin="0,0,0,6"/>
-                    <TextBox x:Name="ServerTextBox" Style="{StaticResource DarkInput}" Margin="0,0,0,12"/>
-                    <TextBlock Text="Wpisany adres zostanie przekazany przy starcie gry." Foreground="{StaticResource AccentGreen}" FontSize="12"/>
-                </StackPanel>
-            </Border>
-
-            <Border x:Name="ModrinthView" Grid.Row="2" Style="{StaticResource CardBox}" Visibility="Collapsed">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="12"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <Grid Grid.Row="0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBox x:Name="ModrinthSearchBox" Style="{StaticResource DarkInput}" Text="jei" KeyDown="ModrinthSearchBox_KeyDown"/>
-                        <Button x:Name="SearchModrinthButton" Grid.Column="2" Content="Szukaj" Style="{StaticResource ActionBtn}" Click="SearchModrinth_Click"/>
-                    </Grid>
-
-                    <ListBox x:Name="ModrinthResultsListBox"
-                             Grid.Row="2"
-                             Background="#090F20"
-                             BorderBrush="{StaticResource BorderLine}"
-                             BorderThickness="1"
-                             Foreground="{StaticResource TextMain}"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="Background" Value="#121E3A"/>
-                                <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
-                                <Setter Property="BorderBrush" Value="#233766"/>
-                                <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                                <Setter Property="Padding" Value="12,10"/>
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="12"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="13.5" Foreground="{StaticResource TextMain}"/>
-                                        <TextBlock Text="{Binding Description}" Foreground="{StaticResource TextMuted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                                        <TextBlock Text="{Binding MetaSummary}" Foreground="{StaticResource AccentGold}" FontSize="11" Margin="0,4,0,0"/>
-                                    </StackPanel>
-                                    <Button Grid.Column="2" Content="Pobierz" Style="{StaticResource ActionBtn}" VerticalAlignment="Center" Tag="{Binding}" Click="DownloadModrinthMod_Click"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Grid>
-            </Border>
-
-            <Border x:Name="SettingsView" Grid.Row="2" Style="{StaticResource CardBox}" Visibility="Collapsed">
-                <StackPanel>
-                    <TextBlock Text="USTAWIENIA LAUNCHERA I JAVA" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentGold}" Margin="0,0,0,14"/>
-
-                    <Grid Margin="0,0,0,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="Pamięć RAM dla gry (MB)" Foreground="{StaticResource TextMuted}" FontSize="12.5"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Value, ElementName=RamSlider, StringFormat={}{0:0} MB}"
-                                   Foreground="{StaticResource AccentGreen}" FontWeight="Bold" FontSize="12.5"/>
-                    </Grid>
-                    <Slider x:Name="RamSlider" Minimum="1024" Maximum="12288" Value="3072" TickFrequency="512" IsSnapToTickEnabled="True" Margin="0,0,0,20"/>
-
-                    <TextBlock Text="Ścieżka do javaw.exe / java.exe (opcjonalnie — auto-dobór pod wersję Forge)" Foreground="{StaticResource TextMuted}" FontSize="12.5" Margin="0,0,0,6"/>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBox x:Name="JavaPathTextBox" Style="{StaticResource DarkInput}"/>
-                        <Button Grid.Column="2" Content="Wybierz" Style="{StaticResource ActionBtn}" Click="BrowseJava_Click"/>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <Grid Grid.Row="4">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="12"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <TextBlock x:Name="StatusTextBlock" Text="Gotowy." Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                <Button x:Name="CancelButton" Grid.Column="2" Content="Anuluj" Style="{StaticResource ActionBtn}" IsEnabled="False" Click="CancelButton_Click"/>
-                <Button x:Name="LaunchButton" Grid.Column="4" Content="URUCHOM" Style="{StaticResource LaunchBtn}" Click="LaunchButton_Click"/>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="STONE" FontSize="17" FontWeight="Black" Foreground="{StaticResource AccentStoneHover}"/>
+                    <TextBlock Text=" LAUNCHER" FontSize="17" FontWeight="Black" Foreground="{StaticResource TextMain}"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Button x:Name="NavHomeButton" Content="Dom" Style="{StaticResource TopNavBtn}" Click="NavHome_Click"/>
+                    <Button x:Name="NavVersionsButton" Content="Wersje" Style="{StaticResource TopNavBtn}" Click="NavVersions_Click"/>
+                    <Button x:Name="NavLoadersButton" Content="Loadery" Style="{StaticResource TopNavBtn}" Click="NavLoaders_Click"/>
+                    <Button x:Name="NavPluginsButton" Content="Pluginy" Style="{StaticResource TopNavBtn}" Click="NavPlugins_Click"/>
+                    <Button x:Name="NavServersButton" Content="Serwery" Style="{StaticResource TopNavBtn}" Click="NavServers_Click"/>
+                    <Button x:Name="NavSettingsButton" Content="Ustawienia" Style="{StaticResource TopNavBtn}" Click="NavSettings_Click"/>
+                </StackPanel>
+
+                <Border Grid.Column="2"
+                        Background="{StaticResource StoneTileBg}"
+                        BorderBrush="{StaticResource StoneBorder}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="10,5"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="PlayerBadgeTextBlock"
+                               Text="Gracz: ALANABRELEK"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextMain}"/>
+                </Border>
             </Grid>
-        </Grid>
-    </Grid>
-</Window>
+        </Border>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.15*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="1*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource StonePanel}">
+                <Grid>
+                    <Grid x:Name="HomeStagePanel">
+                        <Border Width="280" Height="280"
+                                Background="{StaticResource StoneTileBg}"
+                                BorderBrush="{StaticResource StoneBorderBright}"
+                                BorderThickness="2"
+                                CornerRadius="6"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18">
+                                <TextBlock Text="STONE"
+                                           FontSize="36"
+                                           FontWeight="Black"
+                                           Foreground="{StaticResource TextMain}"
+                                           HorizontalAlignment="Center"/>
+                                <Border Height="2" Width="120" Background="{StaticResource AccentStone}" Margin="0,8"/>
+                                <TextBlock x:Name="ActiveProfileSummaryTextBlock"
+                                           Text="1.21.3 • Forge"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextMuted}"
+                                           HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="ServerInfoTextBlock"
+                                           Text="Serwer: brak (menu główne g
