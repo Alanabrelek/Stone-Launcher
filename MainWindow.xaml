@@ -255,7 +255,6 @@
             </Setter>
         </Style>
     </Window.Resources>
-
     <Grid Background="{StaticResource StoneBgBrush}" Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="54"/>
@@ -339,4 +338,240 @@
                                            Foreground="{StaticResource TextMuted}"
                                            HorizontalAlignment="Center"/>
                                 <TextBlock x:Name="ServerInfoTextBlock"
-                                           Text="Serwer: brak (menu główne g
+                                           Text="Serwer: brak (menu główne gry)"
+                                           FontSize="12"
+                                           Foreground="{StaticResource TextMuted}"
+                                           TextWrapping="Wrap"
+                                           TextAlignment="Center"
+                                           Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <StackPanel x:Name="VersionsPanel" Visibility="Collapsed" VerticalAlignment="Center">
+                        <TextBlock Text="WYBÓR WERSJI GRY" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentStoneHover}" Margin="0,0,0,10"/>
+                        <TextBlock Text="Wybierz wersję Minecrafta i odśwież listę z Mojang." Foreground="{StaticResource TextMuted}" FontSize="12.5" Margin="0,0,0,10"/>
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="VersionComboBox" Style="{StaticResource StoneCombo}"/>
+                            <Button Grid.Column="2" Content="Odśwież" Style="{StaticResource StoneBtn}" Click="RefreshVersions_Click"/>
+                        </Grid>
+                        <Button Content="Otwórz folder gry" Style="{StaticResource StoneBtn}" HorizontalAlignment="Left" Click="OpenGameFolder_Click"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="LoadersPanel" Visibility="Collapsed" VerticalAlignment="Center">
+                        <TextBlock Text="LOADER MODÓW" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentStoneHover}" Margin="0,0,0,10"/>
+                        <TextBlock Text="Wybierz loader instalowany i uruchamiany przez Stone Launcher." Foreground="{StaticResource TextMuted}" FontSize="12.5" Margin="0,0,0,10"/>
+                        <ComboBox x:Name="LoaderComboBox" Style="{StaticResource StoneCombo}" SelectedIndex="0" Margin="0,0,0,12">
+                            <ComboBoxItem Content="Forge"/>
+                            <ComboBoxItem Content="NeoForge"/>
+                            <ComboBoxItem Content="Fabric"/>
+                            <ComboBoxItem Content="Vanilla"/>
+                        </ComboBox>
+                        <TextBlock Text="Loader zostanie automatycznie przygotowany przy kliknięciu GRAJ." Foreground="{StaticResource TextMuted}" FontSize="12"/>
+                    </StackPanel>
+
+                    <Grid x:Name="PluginsPanel" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="10"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ModrinthSearchBox" Style="{StaticResource StoneInput}" Text="jei" KeyDown="ModrinthSearchBox_KeyDown"/>
+                            <Button x:Name="SearchModrinthButton" Grid.Column="2" Content="Szukaj" Style="{StaticResource StoneBtn}" Click="SearchModrinth_Click"/>
+                        </Grid>
+
+                        <ListBox x:Name="ModrinthResultsListBox"
+                                 Grid.Row="2"
+                                 Background="#13161B"
+                                 BorderBrush="{StaticResource StoneBorder}"
+                                 BorderThickness="1"
+                                 Foreground="{StaticResource TextMain}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Background" Value="#1B1F26"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+                                    <Setter Property="BorderBrush" Value="#2D333F"/>
+                                    <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                                    <Setter Property="Padding" Value="10,8"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="10"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="13" Foreground="{StaticResource TextMain}"/>
+                                            <TextBlock Text="{Binding Description}" Foreground="{StaticResource TextMuted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                            <TextBlock Text="{Binding MetaSummary}" Foreground="{StaticResource AccentStoneHover}" FontSize="10.5" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Content="Pobierz" Style="{StaticResource StoneBtn}" VerticalAlignment="Center" Tag="{Binding}" Click="DownloadModrinthMod_Click"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+
+                    <StackPanel x:Name="ServersPanel" Visibility="Collapsed" VerticalAlignment="Center">
+                        <TextBlock Text="SZYBKIE ŁĄCZENIE Z SERWEREM" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentStoneHover}" Margin="0,0,0,10"/>
+                        <TextBlock Text="Adres serwera (np. play.example.pl:25565 — puste = menu główne)" Foreground="{StaticResource TextMuted}" FontSize="12.5" Margin="0,0,0,6"/>
+                        <TextBox x:Name="ServerTextBox" Style="{StaticResource StoneInput}" Margin="0,0,0,10"/>
+                        <TextBlock Text="Adres jest przekazywany przy starcie gry." Foreground="{StaticResource AccentMoss}" FontSize="12"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="SettingsPanel" Visibility="Collapsed" VerticalAlignment="Center">
+                        <TextBlock Text="USTAWIENIA PROFILU, RAM I JAVA" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentStoneHover}" Margin="0,0,0,12"/>
+
+                        <TextBlock Text="Nick gracza" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,0,4"/>
+                        <TextBox x:Name="UsernameTextBox" Style="{StaticResource StoneInput}" Margin="0,0,0,14"/>
+
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Pamięć RAM dla gry (MB)" Foreground="{StaticResource TextMuted}" FontSize="12.5"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Value, ElementName=RamSlider, StringFormat={}{0:0} MB}"
+                                       Foreground="{StaticResource AccentMoss}" FontWeight="Bold" FontSize="12.5"/>
+                        </Grid>
+                        <Slider x:Name="RamSlider" Minimum="1024" Maximum="12288" Value="3072" TickFrequency="512" IsSnapToTickEnabled="True" Margin="0,0,0,14"/>
+
+                        <TextBlock Text="Ścieżka do javaw.exe / java.exe (opcjonalnie)" Foreground="{StaticResource TextMuted}" FontSize="12.5" Margin="0,0,0,6"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="JavaPathTextBox" Style="{StaticResource StoneInput}"/>
+                            <Button Grid.Column="2" Content="Wybierz" Style="{StaticResource StoneBtn}" Click="BrowseJava_Click"/>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource StonePanel}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="12"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0"
+                               Text="GRAJ"
+                               FontSize="24"
+                               FontWeight="Black"
+                               Foreground="{StaticResource TextMain}"
+                               Margin="0,0,0,10"/>
+
+                    <Button x:Name="LaunchButton"
+                            Grid.Row="1"
+                            Content="GRAJ"
+                            Style="{StaticResource PlayStoneBtn}"
+                            Margin="0,0,0,12"
+                            Click="LaunchButton_Click"/>
+
+                    <Grid Grid.Row="2" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Background="{StaticResource StoneTileBg}" BorderBrush="{StaticResource StoneBorder}" BorderThickness="1" CornerRadius="4" Padding="8">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock x:Name="RamStatTextBlock" Text="3072 MB" Foreground="{StaticResource AccentStoneHover}" FontWeight="Bold" FontSize="13" HorizontalAlignment="Center"/>
+                                <TextBlock Text="pamięć RAM" Foreground="{StaticResource TextMuted}" FontSize="11" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="{StaticResource StoneTileBg}" BorderBrush="{StaticResource StoneBorder}" BorderThickness="1" CornerRadius="4" Padding="8">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock x:Name="LaunchesStatTextBlock" Text="0" Foreground="{StaticResource AccentStoneHover}" FontWeight="Bold" FontSize="13" HorizontalAlignment="Center"/>
+                                <TextBlock Text="uruchomień" Foreground="{StaticResource TextMuted}" FontSize="11" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="4" Background="{StaticResource StoneTileBg}" BorderBrush="{StaticResource StoneBorder}" BorderThickness="1" CornerRadius="4" Padding="8">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock x:Name="VersionsStatTextBlock" Text="0" Foreground="{StaticResource AccentStoneHover}" FontWeight="Bold" FontSize="13" HorizontalAlignment="Center"/>
+                                <TextBlock Text="wersji" Foreground="{StaticResource TextMuted}" FontSize="11" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <DockPanel Grid.Row="3" LastChildFill="False">
+                        <TextBlock Text="LOGI URUCHOMIENIA" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                        <Button Content="Wyczyść" Style="{StaticResource StoneBtn}" Padding="9,3" FontSize="11" Click="ClearLogs_Click" DockPanel.Dock="Right"/>
+                    </DockPanel>
+
+                    <Border Grid.Row="5" Background="#121418" BorderBrush="{StaticResource StoneBorder}" BorderThickness="1" CornerRadius="4" Padding="8">
+                        <TextBox x:Name="ConsoleTextBox"
+                                 IsReadOnly="True"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Foreground="#E5E9F0"
+                                 FontFamily="Consolas"
+                                 FontSize="12"/>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="4"
+                Background="{StaticResource StoneBarBg}"
+                BorderBrush="{StaticResource StoneBorder}"
+                BorderThickness="1.5"
+                CornerRadius="6"
+                Padding="12,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="StatusTextBlock"
+                           Text="Gotowy."
+                           Foreground="{StaticResource TextMuted}"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+
+                <Button x:Name="CancelButton"
+                        Grid.Column="2"
+                        Content="Anuluj"
+                        Style="{StaticResource StoneBtn}"
+                        Padding="12,3"
+                        FontSize="11.5"
+                        IsEnabled="False"
+                        Click="CancelButton_Click"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
+
