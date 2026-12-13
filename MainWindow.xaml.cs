@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -8,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using StoneLauncher.Core;
 
@@ -15,399 +17,192 @@ namespace StoneLauncher;
 
 public partial class MainWindow : Window
 {
-    private static readonly HttpClient SharedHttpClient = CreateHttpClient();
+    private static readonly HttpClient SharedHttpClient = new()
+    {
+        Timeout = TimeSpan.FromSeconds(45)
+    };
 
-    private readonly string _gameDirectory;
-    private readonly LauncherConfig _config;
+    private readonly ObservableCollection<ModItem> _installedMods = [];
+    private readonly ModrinthService _modrinthService;
     private readonly ModLoaderManager _modLoaderManager;
     private readonly GameRunnerService _gameRunnerService;
-    private readonly ModrinthService _modrinthService;
-    private readonly MojangVanillaService _mojangVanillaService;
-    private readonly JavaRuntimeManager _javaRuntimeManager;
-    private CancellationTokenSource? _cts;
-    private int _sessionLaunches;
 
-    private string ModsFolderPath => Path.Combine(_gameDirectory, "mods");
+    private CancellationTokenSource? _activeCts;
+    private DateTime _lastConsoleScrollUtc = DateTime.MinValue;
+    private bool _scrollScheduled;
+    private int _launchesCount;
 
     public MainWindow()
     {
         InitializeComponent();
 
-        _gameDirectory = LauncherConfig.GetDefaultGameDirectory();
-        _config = LauncherConfig.LoadOrCreate(_gameDirectory);
-
-        IModLoaderInstallerUrlResolver urlResolver = new OfficialModLoaderUrlResolver(SharedHttpClient);
-        _modLoaderManager = new ModLoaderManager(SharedHttpClient, urlResolver);
-        _gameRunnerService = new GameRunnerService();
         _modrinthService = new ModrinthService(SharedHttpClient);
-        _mojangVanillaService = new MojangVanillaService(SharedHttpClient);
-        _javaRuntimeManager = new JavaRuntimeManager(SharedHttpClient);
+        _modLoaderManager = new ModLoaderManager(
+            SharedHttpClient,
+            new OfficialModLoaderUrlResolver(SharedHttpClient));
+        _gameRunnerService = new GameRunnerService();
 
-        PopulateVersionsList(_config.GameVersion);
-        ApplyConfigToUi();
-        ShowSection("Dom");
-        _ = SyncMojangVersionsInBackgroundAsync();
+        InstalledModsListBox.ItemsSource = _installedMods;
+
+        if (string.IsNullOrWhiteSpace(UsernameTextBox.Text))
+            UsernameTextBox.Text = "GraczStone";
+
+        RefreshInstalledMods();
+        UpdateSummaryTexts();
     }
 
-    private static HttpClient CreateHttpClient()
+    private string GetGameDirectory()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("StoneLauncher/1.0 (contact@stonelauncher.local)");
-        return client;
+        string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        return Path.Combine(appData, ".stone_minecraft");
     }
 
-    private static bool IsModdedLoader(string loader)
+    private string GetSelectedVersion()
     {
-        return loader is "Fabric" or "Forge" or "NeoForge";
+        if (VersionComboBox.SelectedItem is string s && !string.IsNullOrWhiteSpace(s))
+            return s;
+
+        if (!string.IsNullOrWhiteSpace(VersionComboBox.Text))
+            return VersionComboBox.Text.Trim();
+
+        return "1.21.3";
     }
 
-    private async Task SyncMojangVersionsInBackgroundAsync()
+    private string GetSelectedLoader()
     {
-        try
-        {
-            List<string> mojangVersions = await _mojangVanillaService.FetchReleaseVersionsAsync();
-            if (mojangVersions.Count == 0)
-                return;
+        if (LoaderComboBox.SelectedItem is ComboBoxItem item && item.Content is string content && !string.IsNullOrWhiteSpace(content))
+            return content.Trim();
 
-            Dispatcher.Invoke(() =>
-            {
-                string? currentSelected = VersionComboBox.SelectedItem?.ToString() ?? _config.GameVersion;
-                var merged = new HashSet<string>(
-                    LauncherConfig.LoadAvailableVersions(_gameDirectory),
-                    StringComparer.OrdinalIgnoreCase);
-
-                foreach (string v in mojangVersions.Take(40))
-                {
-                    merged.Add(v);
-                }
-
-                List<string> sorted = merged
-                    .OrderByDescending(v => v, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-
-                VersionComboBox.ItemsSource = sorted;
-                VersionsStatTextBlock.Text = sorted.Count.ToString();
-
-                if (!string.IsNullOrWhiteSpace(currentSelected) && sorted.Contains(currentSelected))
-                {
-                    VersionComboBox.SelectedItem = currentSelected;
-                }
-
-                RefreshSummaryCards();
-            });
-        }
-        catch
-        {
-        }
+        return "Forge";
     }
 
-    private void ShowSection(string sectionName)
+    private void UpdateSummaryTexts()
     {
-        HomeStagePanel.Visibility = sectionName == "Dom" ? Visibility.Visible : Visibility.Collapsed;
-        VersionsPanel.Visibility = sectionName == "Wersje" ? Visibility.Visible : Visibility.Collapsed;
-        LoadersPanel.Visibility = sectionName == "Loadery" ? Visibility.Visible : Visibility.Collapsed;
-        PluginsPanel.Visibility = sectionName == "Pluginy" ? Visibility.Visible : Visibility.Collapsed;
-        ServersPanel.Visibility = sectionName == "Serwery" ? Visibility.Visible : Visibility.Collapsed;
-        SettingsPanel.Visibility = sectionName == "Ustawienia" ? Visibility.Visible : Visibility.Collapsed;
+        string version = GetSelectedVersion();
+        string loader = GetSelectedLoader();
+        int ram = (int)RamSlider.Value;
+        string server = ServerTextBox.Text.Trim();
 
-        RefreshSummaryCards();
-    }
-
-    private void NavHome_Click(object sender, RoutedEventArgs e) => ShowSection("Dom");
-    private void NavVersions_Click(object sender, RoutedEventArgs e) => ShowSection("Wersje");
-    private void NavLoaders_Click(object sender, RoutedEventArgs e) => ShowSection("Loadery");
-    private void NavPlugins_Click(object sender, RoutedEventArgs e) => ShowSection("Pluginy");
-    private void NavServers_Click(object sender, RoutedEventArgs e) => ShowSection("Serwery");
-    private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowSection("Ustawienia");
-
-    private void PopulateVersionsList(string? preferredVersion)
-    {
-        List<string> versions = LauncherConfig.LoadAvailableVersions(_gameDirectory);
-        VersionComboBox.ItemsSource = versions;
-        VersionsStatTextBlock.Text = versions.Count.ToString();
-
-        if (!string.IsNullOrWhiteSpace(preferredVersion) && versions.Contains(preferredVersion))
-        {
-            VersionComboBox.SelectedItem = preferredVersion;
-        }
-        else if (versions.Count > 0)
-        {
-            VersionComboBox.SelectedIndex = 0;
-        }
-
-        RefreshSummaryCards();
-    }
-
-    private void ApplyConfigToUi()
-    {
-        UsernameTextBox.Text = _config.Username;
-        ServerTextBox.Text = _config.ServerAddress ?? string.Empty;
-        RamSlider.Value = Math.Clamp(_config.RamMb, RamSlider.Minimum, RamSlider.Maximum);
-        JavaPathTextBox.Text = _config.JavaExePath;
-
-        foreach (ComboBoxItem item in LoaderComboBox.Items)
-        {
-            if (string.Equals(item.Content?.ToString(), _config.Loader, StringComparison.OrdinalIgnoreCase))
-            {
-                LoaderComboBox.SelectedItem = item;
-                break;
-            }
-        }
-
-        RefreshSummaryCards();
-    }
-
-    private void RefreshSummaryCards()
-    {
-        string nick = string.IsNullOrWhiteSpace(UsernameTextBox.Text) ? "ALANABRELEK" : UsernameTextBox.Text.Trim();
-        string ver = VersionComboBox.SelectedItem?.ToString() ?? _config.GameVersion;
-        string loader = (LoaderComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? _config.Loader;
-        int ram = (int)Math.Round(RamSlider.Value);
-        string? server = string.IsNullOrWhiteSpace(ServerTextBox.Text) ? null : ServerTextBox.Text.Trim();
-
-        PlayerBadgeTextBlock.Text = $"Gracz: {nick}";
-        ActiveProfileSummaryTextBlock.Text = $"{ver} • {loader}";
+        ActiveProfileSummaryTextBlock.Text = $"{version} • {loader}";
         ServerInfoTextBlock.Text = string.IsNullOrWhiteSpace(server)
             ? "Serwer: brak (menu główne gry)"
             : $"Serwer: {server}";
         RamStatTextBlock.Text = $"{ram} MB";
-        LaunchesStatTextBlock.Text = _sessionLaunches.ToString();
+        LaunchesStatTextBlock.Text = _launchesCount.ToString();
+        VersionsStatTextBlock.Text = VersionComboBox.Items.Count.ToString();
 
-        UpdateModsUiState(loader);
-    }
-
-    private void UpdateModsUiState(string selectedLoader)
-    {
-        bool canUseMods = IsModdedLoader(selectedLoader);
-        AddModFromFileButton.IsEnabled = canUseMods;
-        InstalledModsListBox.IsEnabled = canUseMods;
-
-        if (canUseMods)
-        {
-            ModLoaderStatusTextBlock.Text = $"Mody włączone dla loadera: {selectedLoader}.";
-            ModLoaderStatusTextBlock.Foreground = (System.Windows.Media.Brush)FindResource("AccentMoss");
-            RefreshInstalledMods();
-        }
-        else
-        {
-            ModLoaderStatusTextBlock.Text = "Vanilla nie obsługuje modów. Wybierz Forge, NeoForge lub Fabric.";
-            ModLoaderStatusTextBlock.Foreground = (System.Windows.Media.Brush)FindResource("AccentStoneHover");
-            InstalledModsListBox.ItemsSource = null;
-        }
+        ModLoaderStatusTextBlock.Text = string.Equals(loader, "Vanilla", StringComparison.OrdinalIgnoreCase)
+            ? "Wybrano Vanilla — mody nie będą ładowane."
+            : $"Mody aktywne dla: {loader} ({version}).";
     }
 
     private void RefreshInstalledMods()
     {
-        Directory.CreateDirectory(ModsFolderPath);
+        _installedMods.Clear();
 
-        List<ModItem> files = Directory.GetFiles(ModsFolderPath)
-            .Where(f => f.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) ||
-                        f.EndsWith(".jar.disabled", StringComparison.OrdinalIgnoreCase))
-            .Select(f => new ModItem
-            {
-                FileName = Path.GetFileName(f),
-                FullPath = f,
-                IsEnabled = f.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)
-            })
-            .OrderBy(m => m.DisplayName)
-            .ToList();
-
-        InstalledModsListBox.ItemsSource = files;
-    }
-
-    private void AddModFromFileButton_Click(object sender, RoutedEventArgs e)
-    {
-        string loader = (LoaderComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? _config.Loader;
-        if (!IsModdedLoader(loader))
-        {
-            MessageBox.Show("Wersja Vanilla nie obsługuje modów. Wybierz Fabric, Forge lub NeoForge.",
-                            "Stone Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
+        string modsDir = Path.Combine(GetGameDirectory(), "mods");
+        if (!Directory.Exists(modsDir))
             return;
-        }
 
-        Directory.CreateDirectory(ModsFolderPath);
-
-        var dialog = new OpenFileDialog
+        foreach (string filePath in Directory.EnumerateFiles(modsDir)
+                     .Where(f => f.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) ||
+                               f.EndsWith(".jar.disabled", StringComparison.OrdinalIgnoreCase))
+                     .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
         {
-            Title = "Wybierz pliki modów (.jar)",
-            Filter = "Pliki modów Minecraft (*.jar)|*.jar",
-            Multiselect = true
-        };
-
-        if (dialog.ShowDialog() == true)
-        {
-            foreach (string sourceFile in dialog.FileNames)
-            {
-                string fileName = Path.GetFileName(sourceFile);
-                string destPath = Path.Combine(ModsFolderPath, fileName);
-
-                string disabledPath = destPath + ".disabled";
-                if (File.Exists(disabledPath))
-                    File.Delete(disabledPath);
-
-                File.Copy(sourceFile, destPath, overwrite: true);
-            }
-
-            RefreshInstalledMods();
-            AppendConsoleLine($"Dodano {dialog.FileNames.Length} mod(ów) do folderu mods.");
+            _installedMods.Add(ModItem.FromFilePath(filePath));
         }
     }
 
     private void ModToggle_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is CheckBox { DataContext: ModItem mod } && File.Exists(mod.FullPath))
-        {
-            string basePath = mod.FullPath.EndsWith(".jar.disabled", StringComparison.OrdinalIgnoreCase)
-                ? mod.FullPath[..^".disabled".Length]
-                : mod.FullPath;
-
-            string newPath = mod.IsEnabled == true ? basePath : basePath + ".disabled";
-
-            if (!string.Equals(mod.FullPath, newPath, StringComparison.OrdinalIgnoreCase))
-            {
-                File.Move(mod.FullPath, newPath, overwrite: true);
-                RefreshInstalledMods();
-            }
-        }
-    }
-
-    private LauncherConfig ReadConfigFromUi()
-    {
-        string selectedLoader = (LoaderComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Forge";
-        string selectedVersion = VersionComboBox.SelectedItem?.ToString() ?? "1.21.3";
-        string? server = string.IsNullOrWhiteSpace(ServerTextBox.Text) ? null : ServerTextBox.Text.Trim();
-
-        var cfg = new LauncherConfig
-        {
-            Username = string.IsNullOrWhiteSpace(UsernameTextBox.Text) ? "ALANABRELEK" : UsernameTextBox.Text.Trim(),
-            GameVersion = selectedVersion,
-            Loader = selectedLoader,
-            ServerAddress = server,
-            RamMb = (int)Math.Round(RamSlider.Value),
-            JavaExePath = JavaPathTextBox.Text.Trim()
-        };
-
-        RefreshSummaryCards();
-        return cfg;
-    }
-
-    private async void LaunchButton_Click(object sender, RoutedEventArgs e)
-    {
-        LauncherConfig current = ReadConfigFromUi();
-
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
-
-        SetBusyState(true, $"Przygotowywanie Javy i plików dla {current.GameVersion} ({current.Loader})...");
-        var progress = new Progress<string>(AppendConsoleLine);
+        if (sender is not CheckBox { DataContext: ModItem mod })
+            return;
 
         try
         {
-            string resolvedJavaExe = await _javaRuntimeManager.EnsureJavaForGameVersionAsync(
-                gameDirectory: _gameDirectory,
-                gameVersion: current.GameVersion,
-                configuredJavaPath: current.JavaExePath,
-                progress: progress,
-                cancellationToken: _cts.Token);
-
-            current.JavaExePath = resolvedJavaExe;
-            JavaPathTextBox.Text = resolvedJavaExe;
-            current.Save(_gameDirectory);
-
-            ModLoaderKind loaderKind = ModLoaderManager.ParseLoader(current.Loader);
-
-            if (loaderKind == ModLoaderKind.Vanilla)
-            {
-                await _mojangVanillaService.EnsureVanillaInstalledAsync(
-                    minecraftRootDir: _gameDirectory,
-                    versionId: current.GameVersion,
-                    progress: progress,
-                    cancellationToken: _cts.Token);
-            }
-            else
-            {
-                await _modLoaderManager.EnsureInstalledAsync(
-                    minecraftRootDir: _gameDirectory,
-                    javaExePath: resolvedJavaExe,
-                    loaderName: current.Loader,
-                    gameVersion: current.GameVersion,
-                    statusProgress: progress,
-                    cancellationToken: _cts.Token);
-            }
-
-            Dispatcher.Invoke(() => PopulateVersionsList(current.GameVersion));
-
-            string[] customArgs = ["--username", current.Username, "--gameDir", _gameDirectory];
-
-            var launchRequest = new LaunchRequest(
-                GameDirectory: _gameDirectory,
-                JavaExePath: resolvedJavaExe,
-                VersionId: current.GameVersion,
-                LoaderType: current.Loader,
-                Username: current.Username,
-                RamMb: current.RamMb,
-                ServerAddress: current.ServerAddress,
-                GameAndJvmArguments: customArgs);
-
-            _sessionLaunches++;
-            RefreshSummaryCards();
-
-            AppendConsoleLine($"Uruchamianie {current.GameVersion} ({current.Loader}) jako {current.Username} ({current.RamMb} MB)...");
-            int exitCode = await _gameRunnerService.RunAsync(launchRequest, progress, _cts.Token);
-            AppendConsoleLine($"Gra zakończyła działanie (kod wyjścia: {exitCode}).");
-            StatusTextBlock.Text = $"Zakończono (kod {exitCode})";
-        }
-        catch (OperationCanceledException)
-        {
-            AppendConsoleLine("Operacja anulowana przez użytkownika.");
-            StatusTextBlock.Text = "Anulowano";
+            bool desiredEnabled = mod.IsEnabled;
+            mod.ToggleEnabled(desiredEnabled);
+            AppendConsoleLine($"[Mody] {(desiredEnabled ? "Włączono" : "Wyłączono")}: {mod.DisplayName}");
         }
         catch (Exception ex)
         {
-            AppendConsoleLine($"[BŁĄD] {ex.Message}");
-            StatusTextBlock.Text = "Wystąpił błąd";
-            MessageBox.Show(ex.Message, "Stone Launcher", MessageBoxButton.OK, MessageBoxImage.Error);
+            AppendConsoleLine($"[Błąd modów] {ex.Message}");
+            RefreshInstalledMods();
         }
-        finally
+    }
+
+    private void AddModFromFileButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
         {
-            SetBusyState(false, StatusTextBlock.Text);
-            _cts?.Dispose();
-            _cts = null;
+            Title = "Wybierz plik moda (.jar)",
+            Filter = "Pliki modów Minecraft (*.jar)|*.jar|Wszystkie pliki (*.*)|*.*",
+            Multiselect = true
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        string modsDir = Path.Combine(GetGameDirectory(), "mods");
+        Directory.CreateDirectory(modsDir);
+
+        int added = 0;
+        foreach (string sourcePath in dialog.FileNames)
+        {
+            if (!File.Exists(sourcePath))
+                continue;
+
+            string destPath = Path.Combine(modsDir, Path.GetFileName(sourcePath));
+            File.Copy(sourcePath, destPath, overwrite: true);
+            added++;
         }
+
+        RefreshInstalledMods();
+        AppendConsoleLine($"[Mody] Dodano plików do folderu mods: {added}");
     }
 
     private async void SearchModrinth_Click(object sender, RoutedEventArgs e)
     {
-        LauncherConfig current = ReadConfigFromUi();
-        SearchModrinthButton.IsEnabled = false;
-        StatusTextBlock.Text = "Szukanie modów na Modrinth...";
+        await RunModrinthSearchAsync();
+    }
 
+    private async void ModrinthSearchBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            await RunModrinthSearchAsync();
+        }
+    }
+
+    private async Task RunModrinthSearchAsync()
+    {
         try
         {
-            List<ModrinthModItem> mods = await _modrinthService.SearchModsAsync(
-                ModrinthSearchBox.Text,
-                current.Loader,
-                current.GameVersion);
+            SearchModrinthButton.IsEnabled = false;
+            StatusTextBlock.Text = "Szukanie modów w Modrinth...";
 
-            ModrinthResultsListBox.ItemsSource = mods;
-            StatusTextBlock.Text = $"Znaleziono {mods.Count} modów na Modrinth.";
+            string query = ModrinthSearchBox.Text.Trim();
+            string loader = GetSelectedLoader();
+            string version = GetSelectedVersion();
+
+            List<ModrinthModItem> hits = await _modrinthService.SearchModsAsync(
+                query,
+                loader,
+                version,
+                CancellationToken.None);
+
+            ModrinthResultsListBox.ItemsSource = hits;
+            StatusTextBlock.Text = $"Znaleziono {hits.Count} wyników w Modrinth.";
         }
         catch (Exception ex)
         {
-            AppendConsoleLine($"[Modrinth] {ex.Message}");
-            StatusTextBlock.Text = "Błąd wyszukiwania Modrinth";
+            AppendConsoleLine($"[Modrinth] Błąd wyszukiwania: {ex.Message}");
+            StatusTextBlock.Text = "Błąd wyszukiwania w Modrinth.";
         }
         finally
         {
             SearchModrinthButton.IsEnabled = true;
-        }
-    }
-
-    private void ModrinthSearchBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Return)
-        {
-            SearchModrinth_Click(sender, e);
         }
     }
 
@@ -416,78 +211,177 @@ public partial class MainWindow : Window
         if (sender is not Button { Tag: ModrinthModItem mod })
             return;
 
-        LauncherConfig current = ReadConfigFromUi();
-        if (!IsModdedLoader(current.Loader))
-        {
-            MessageBox.Show("Wersja Vanilla nie obsługuje modów. Wybierz Fabric, Forge lub NeoForge.",
-                            "Stone Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        StatusTextBlock.Text = $"Pobieranie {mod.Title}...";
-
         try
         {
-            string savedFile = await _modrinthService.DownloadModToModsFolderAsync(
+            StatusTextBlock.Text = $"Pobieranie {mod.Title}...";
+            string fileName = await _modrinthService.DownloadModToModsFolderAsync(
                 mod,
-                _gameDirectory,
-                current.Loader,
-                current.GameVersion);
+                GetGameDirectory(),
+                GetSelectedLoader(),
+                GetSelectedVersion(),
+                CancellationToken.None);
 
             RefreshInstalledMods();
-            AppendConsoleLine($"[Modrinth] Pobrano {savedFile} do .stone_minecraft\\mods.");
-            StatusTextBlock.Text = $"Pobrano: {savedFile}";
+            AppendConsoleLine($"[Modrinth] Pobrano: {fileName}");
+            StatusTextBlock.Text = $"Pobrano {fileName}.";
         }
         catch (Exception ex)
         {
             AppendConsoleLine($"[Modrinth] Błąd pobierania {mod.Title}: {ex.Message}");
-            StatusTextBlock.Text = "Błąd pobierania moda";
+            StatusTextBlock.Text = "Błąd pobierania moda.";
         }
     }
 
-    private void RefreshVersions_Click(object sender, RoutedEventArgs e)
+    private async void LaunchButton_Click(object sender, RoutedEventArgs e)
     {
-        string? currentSelection = VersionComboBox.SelectedItem?.ToString();
-        PopulateVersionsList(currentSelection);
-        _ = SyncMojangVersionsInBackgroundAsync();
-        AppendConsoleLine("Odświeżono listę wersji.");
+        if (_activeCts is not null)
+            return;
+
+        UpdateSummaryTexts();
+        string gameDir = GetGameDirectory();
+        string versionId = GetSelectedVersion();
+        string loaderName = GetSelectedLoader();
+        string username = string.IsNullOrWhiteSpace(UsernameTextBox.Text) ? "GraczStone" : UsernameTextBox.Text.Trim();
+        int ramMb = (int)RamSlider.Value;
+        string serverAddress = ServerTextBox.Text.Trim();
+        string javaPath = string.IsNullOrWhiteSpace(JavaPathTextBox.Text)
+            ? LauncherConfig.ResolveDefaultJavaPath()
+            : JavaPathTextBox.Text.Trim();
+
+        _activeCts = new CancellationTokenSource();
+        LaunchButton.IsEnabled = false;
+        CancelButton.IsEnabled = true;
+
+        var progress = new Progress<string>(AppendConsoleLine);
+
+        try
+        {
+            await _modLoaderManager.EnsureInstalledAsync(
+                gameDir,
+                javaPath,
+                loaderName,
+                versionId,
+                progress,
+                _activeCts.Token);
+
+            var request = new LaunchRequest
+            {
+                GameDirectory = gameDir,
+                VersionId = versionId,
+                LoaderType = loaderName,
+                Username = username,
+                RamMb = ramMb,
+                JavaExePath = javaPath,
+                ServerAddress = serverAddress
+            };
+
+            _launchesCount++;
+            UpdateSummaryTexts();
+
+            int exitCode = await _gameRunnerService.RunAsync(request, progress, _activeCts.Token);
+            AppendConsoleLine($"[Launcher] Proces gry zakończył się kodem: {exitCode}");
+            StatusTextBlock.Text = $"Zakończono (kod {exitCode}).";
+        }
+        catch (OperationCanceledException)
+        {
+            AppendConsoleLine("[Launcher] Uruchamianie zostało anulowane.");
+            StatusTextBlock.Text = "Anulowano.";
+        }
+        catch (Exception ex)
+        {
+            AppendConsoleLine($"[Błąd krytyczny] {ex.Message}");
+            StatusTextBlock.Text = "Wystąpił błąd podczas uruchamiania.";
+        }
+        finally
+        {
+            _activeCts.Dispose();
+            _activeCts = null;
+            LaunchButton.IsEnabled = true;
+            CancelButton.IsEnabled = false;
+            RefreshInstalledMods();
+        }
     }
 
-    private void CancelButton_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
+    private void CancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        _activeCts?.Cancel();
+    }
+
+    private void ClearLogs_Click(object sender, RoutedEventArgs e)
+    {
+        ConsoleTextBox.Clear();
+        StatusTextBlock.Text = "Wyczyszczono logi.";
+    }
 
     private void BrowseJava_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
         {
-            Filter = "Pliki wykonywalne Javy (javaw.exe;java.exe)|javaw.exe;java.exe|Wszystkie pliki (*.*)|*.*",
-            Title = "Wybierz javaw.exe lub java.exe"
+            Title = "Wybierz javaw.exe lub java.exe",
+            Filter = "Pliki wykonywalne Java (javaw.exe;java.exe)|javaw.exe;java.exe|Wszystkie pliki (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (dialog.ShowDialog(this) == true)
         {
             JavaPathTextBox.Text = dialog.FileName;
         }
     }
 
-    private void ClearLogs_Click(object sender, RoutedEventArgs e) => ConsoleTextBox.Clear();
-
     private void AppendConsoleLine(string line)
     {
         if (!Dispatcher.CheckAccess())
         {
-            Dispatcher.BeginInvoke(() => AppendConsoleLine(line));
+            Dispatcher.BeginInvoke(
+                DispatcherPriority.Background,
+                () => AppendConsoleLine(line));
             return;
         }
 
         ConsoleTextBox.AppendText($"{line}{Environment.NewLine}");
-        ConsoleTextBox.ScrollToEnd();
         StatusTextBlock.Text = line;
+
+        DateTime now = DateTime.UtcNow;
+        if ((now - _lastConsoleScrollUtc).TotalMilliseconds >= 120)
+        {
+            _lastConsoleScrollUtc = now;
+            _scrollScheduled = false;
+            ConsoleTextBox.ScrollToEnd();
+        }
+        else if (!_scrollScheduled)
+        {
+            _scrollScheduled = true;
+            Dispatcher.BeginInvoke(
+                DispatcherPriority.Background,
+                () =>
+                {
+                    _scrollScheduled = false;
+                    _lastConsoleScrollUtc = DateTime.UtcNow;
+                    ConsoleTextBox.ScrollToEnd();
+                });
+        }
     }
 
-    private void SetBusyState(bool isBusy, string status)
+    private void ShowTab(Panel targetPanel)
     {
-        LaunchButton.IsEnabled = !isBusy;
-        CancelButton.IsEnabled = isBusy;
-        StatusTextBlock.Text = status;
+        HomeStagePanel.Visibility = Visibility.Collapsed;
+        VersionsPanel.Visibility = Visibility.Collapsed;
+        LoadersPanel.Visibility = Visibility.Collapsed;
+        PluginsPanel.Visibility = Visibility.Collapsed;
+        ServersPanel.Visibility = Visibility.Collapsed;
+        SettingsPanel.Visibility = Visibility.Collapsed;
+
+        targetPanel.Visibility = Visibility.Visible;
+        UpdateSummaryTexts();
     }
+
+    private void NavHome_Click(object sender, RoutedEventArgs e) => ShowTab(HomeStagePanel);
+    private void NavVersions_Click(object sender, RoutedEventArgs e) => ShowTab(VersionsPanel);
+    private void NavLoaders_Click(object sender, RoutedEventArgs e) => ShowTab(LoadersPanel);
+    private void NavPlugins_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshInstalledMods();
+        ShowTab(PluginsPanel);
+    }
+    private void NavServers_Click(object sender, RoutedEventArgs e) => ShowTab(ServersPanel);
+    private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowTab(SettingsPanel);
 }
