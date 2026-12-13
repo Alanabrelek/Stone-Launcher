@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Threading;
@@ -26,6 +27,8 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _cts;
     private int _sessionLaunches;
 
+    private string ModsFolderPath => Path.Combine(_gameDirectory, "mods");
+
     public MainWindow()
     {
         InitializeComponent();
@@ -51,6 +54,11 @@ public partial class MainWindow : Window
         var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("StoneLauncher/1.0 (contact@stonelauncher.local)");
         return client;
+    }
+
+    private static bool IsModdedLoader(string loader)
+    {
+        return loader is "Fabric" or "Forge" or "NeoForge";
     }
 
     private async Task SyncMojangVersionsInBackgroundAsync()
@@ -92,7 +100,8 @@ public partial class MainWindow : Window
         {
         }
     }
-        private void ShowSection(string sectionName)
+
+    private void ShowSection(string sectionName)
     {
         HomeStagePanel.Visibility = sectionName == "Dom" ? Visibility.Visible : Visibility.Collapsed;
         VersionsPanel.Visibility = sectionName == "Wersje" ? Visibility.Visible : Visibility.Collapsed;
@@ -163,6 +172,103 @@ public partial class MainWindow : Window
             : $"Serwer: {server}";
         RamStatTextBlock.Text = $"{ram} MB";
         LaunchesStatTextBlock.Text = _sessionLaunches.ToString();
+
+        UpdateModsUiState(loader);
+    }
+
+    private void UpdateModsUiState(string selectedLoader)
+    {
+        bool canUseMods = IsModdedLoader(selectedLoader);
+        AddModFromFileButton.IsEnabled = canUseMods;
+        InstalledModsListBox.IsEnabled = canUseMods;
+
+        if (canUseMods)
+        {
+            ModLoaderStatusTextBlock.Text = $"Mody włączone dla loadera: {selectedLoader}.";
+            ModLoaderStatusTextBlock.Foreground = (System.Windows.Media.Brush)FindResource("AccentMoss");
+            RefreshInstalledMods();
+        }
+        else
+        {
+            ModLoaderStatusTextBlock.Text = "Vanilla nie obsługuje modów. Wybierz Forge, NeoForge lub Fabric.";
+            ModLoaderStatusTextBlock.Foreground = (System.Windows.Media.Brush)FindResource("AccentStoneHover");
+            InstalledModsListBox.ItemsSource = null;
+        }
+    }
+
+    private void RefreshInstalledMods()
+    {
+        Directory.CreateDirectory(ModsFolderPath);
+
+        List<ModItem> files = Directory.GetFiles(ModsFolderPath)
+            .Where(f => f.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) ||
+                        f.EndsWith(".jar.disabled", StringComparison.OrdinalIgnoreCase))
+            .Select(f => new ModItem
+            {
+                FileName = Path.GetFileName(f),
+                FullPath = f,
+                IsEnabled = f.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)
+            })
+            .OrderBy(m => m.DisplayName)
+            .ToList();
+
+        InstalledModsListBox.ItemsSource = files;
+    }
+
+    private void AddModFromFileButton_Click(object sender, RoutedEventArgs e)
+    {
+        string loader = (LoaderComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? _config.Loader;
+        if (!IsModdedLoader(loader))
+        {
+            MessageBox.Show("Wersja Vanilla nie obsługuje modów. Wybierz Fabric, Forge lub NeoForge.",
+                            "Stone Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        Directory.CreateDirectory(ModsFolderPath);
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "Wybierz pliki modów (.jar)",
+            Filter = "Pliki modów Minecraft (*.jar)|*.jar",
+            Multiselect = true
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            foreach (string sourceFile in dialog.FileNames)
+            {
+                string fileName = Path.GetFileName(sourceFile);
+                string destPath = Path.Combine(ModsFolderPath, fileName);
+
+                string disabledPath = destPath + ".disabled";
+                if (File.Exists(disabledPath))
+                    File.Delete(disabledPath);
+
+                File.Copy(sourceFile, destPath, overwrite: true);
+            }
+
+            RefreshInstalledMods();
+            AppendConsoleLine($"Dodano {dialog.FileNames.Length} mod(ów) do folderu mods.");
+        }
+    }
+
+    private void ModToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: ModItem mod } && File.Exists(mod.FullPath))
+        {
+            string basePath = mod.FullPath.EndsWith(".jar.disabled", StringComparison.OrdinalIgnoreCase)
+                ? mod.FullPath[..^".disabled".Length]
+                : mod.FullPath;
+
+            string newPath = mod.IsEnabled == true ? basePath : basePath + ".disabled";
+
+            if (!string.Equals(mod.FullPath, newPath, StringComparison.OrdinalIgnoreCase))
+            {
+                File.Move(mod.FullPath, newPath, overwrite: true);
+                RefreshInstalledMods();
+            }
+        }
     }
 
     private LauncherConfig ReadConfigFromUi()
@@ -269,7 +375,8 @@ public partial class MainWindow : Window
             _cts = null;
         }
     }
-        private async void SearchModrinth_Click(object sender, RoutedEventArgs e)
+
+    private async void SearchModrinth_Click(object sender, RoutedEventArgs e)
     {
         LauncherConfig current = ReadConfigFromUi();
         SearchModrinthButton.IsEnabled = false;
@@ -310,6 +417,13 @@ public partial class MainWindow : Window
             return;
 
         LauncherConfig current = ReadConfigFromUi();
+        if (!IsModdedLoader(current.Loader))
+        {
+            MessageBox.Show("Wersja Vanilla nie obsługuje modów. Wybierz Fabric, Forge lub NeoForge.",
+                            "Stone Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
         StatusTextBlock.Text = $"Pobieranie {mod.Title}...";
 
         try
@@ -320,6 +434,7 @@ public partial class MainWindow : Window
                 current.Loader,
                 current.GameVersion);
 
+            RefreshInstalledMods();
             AppendConsoleLine($"[Modrinth] Pobrano {savedFile} do .stone_minecraft\\mods.");
             StatusTextBlock.Text = $"Pobrano: {savedFile}";
         }
