@@ -109,6 +109,7 @@ public partial class MainWindow : Window
                                f.EndsWith(".jar.disabled", StringComparison.OrdinalIgnoreCase))
                      .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
         {
+            // Dopasuj do swojego ModItem, jeśli używa innej metody fabrykującej niż FromFilePath
             _installedMods.Add(ModItem.FromFilePath(filePath));
         }
     }
@@ -121,8 +122,10 @@ public partial class MainWindow : Window
         try
         {
             bool desiredEnabled = mod.IsEnabled;
+            // Dopasuj do swojego ModItem, jeśli używa innej metody przełączania niż ToggleEnabled
             mod.ToggleEnabled(desiredEnabled);
-            AppendConsoleLine($"[Mody] {(desiredEnabled ? "Włączono" : "Wyłączono")}: {mod.DisplayName}");
+            RefreshInstalledMods();
+            AppendConsoleLine($"[Mody] {(desiredEnabled ? "Włączono" : "Wyłączono")}: {mod}");
         }
         catch (Exception ex)
         {
@@ -232,6 +235,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private string ResolveJavaExecutable(string configuredPath)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredPath))
+            return configuredPath.Trim();
+
+        string? javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
+        if (!string.IsNullOrWhiteSpace(javaHome))
+        {
+            string candidate = Path.Combine(javaHome.Trim(), "bin", "javaw.exe");
+            if (File.Exists(candidate))
+                return candidate;
+
+            string javaExe = Path.Combine(javaHome.Trim(), "bin", "java.exe");
+            if (File.Exists(javaExe))
+                return javaExe;
+        }
+
+        return "javaw.exe";
+    }
+
     private async void LaunchButton_Click(object sender, RoutedEventArgs e)
     {
         if (_activeCts is not null)
@@ -244,9 +267,9 @@ public partial class MainWindow : Window
         string username = string.IsNullOrWhiteSpace(UsernameTextBox.Text) ? "GraczStone" : UsernameTextBox.Text.Trim();
         int ramMb = (int)RamSlider.Value;
         string serverAddress = ServerTextBox.Text.Trim();
-        string javaPath = string.IsNullOrWhiteSpace(JavaPathTextBox.Text)
-            ? LauncherConfig.ResolveDefaultJavaPath()
-            : JavaPathTextBox.Text.Trim();
+        string javaPath = ResolveJavaExecutable(JavaPathTextBox.Text);
+
+        LauncherConfig.ValidateJavaExecutable(javaPath);
 
         _activeCts = new CancellationTokenSource();
         LaunchButton.IsEnabled = false;
@@ -264,16 +287,18 @@ public partial class MainWindow : Window
                 progress,
                 _activeCts.Token);
 
-            var request = new LaunchRequest
-            {
-                GameDirectory = gameDir,
-                VersionId = versionId,
-                LoaderType = loaderName,
-                Username = username,
-                RamMb = ramMb,
-                JavaExePath = javaPath,
-                ServerAddress = serverAddress
-            };
+            string[] extraArgs = string.IsNullOrWhiteSpace(serverAddress)
+                ? Array.Empty<string>()
+                : ["--server", serverAddress];
+
+            var request = new LaunchRequest(
+                gameDir,
+                versionId,
+                loaderName,
+                username,
+                javaPath,
+                ramMb,
+                extraArgs);
 
             _launchesCount++;
             UpdateSummaryTexts();
@@ -325,6 +350,12 @@ public partial class MainWindow : Window
         {
             JavaPathTextBox.Text = dialog.FileName;
         }
+    }
+
+    private void RefreshVersions_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateSummaryTexts();
+        AppendConsoleLine("[Wersje] Odświeżono listę wersji i podsumowanie.");
     }
 
     private void AppendConsoleLine(string line)
