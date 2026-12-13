@@ -41,6 +41,10 @@ public sealed class GameRunnerService
             request.VersionId,
             request.LoaderType);
 
+        string effectiveVersionId = versionJsonPath is not null
+            ? (Path.GetFileName(Path.GetDirectoryName(versionJsonPath)) ?? request.VersionId)
+            : request.VersionId;
+
         var cpEntries = new List<string>();
         string mainClass = "net.minecraft.client.main.Main";
         string assetIndex = "17";
@@ -75,8 +79,8 @@ public sealed class GameRunnerService
         string clientJarCandidate = Path.Combine(
             request.GameDirectory,
             "versions",
-            request.VersionId,
-            $"{request.VersionId}.jar");
+            effectiveVersionId,
+            $"{effectiveVersionId}.jar");
         if (File.Exists(clientJarCandidate) && !cpEntries.Contains(clientJarCandidate, StringComparer.OrdinalIgnoreCase))
         {
             cpEntries.Add(clientJarCandidate);
@@ -95,7 +99,7 @@ public sealed class GameRunnerService
 
         argsBuilder.Append($"{mainClass} ");
         argsBuilder.Append($"--username \"{request.Username}\" ");
-        argsBuilder.Append($"--version \"{request.VersionId}\" ");
+        argsBuilder.Append($"--version \"{effectiveVersionId}\" ");
         argsBuilder.Append($"--gameDir \"{request.GameDirectory}\" ");
         argsBuilder.Append($"--assetsDir \"{Path.Combine(request.GameDirectory, "assets")}\" ");
         argsBuilder.Append($"--assetIndex {assetIndex} ");
@@ -142,8 +146,8 @@ public sealed class GameRunnerService
 
         await WriteLineLockedAsync(
             logWriter,
-            $"=== Stone Launcher | Wersja: {request.VersionId} ({request.LoaderType}) | MainClass: {mainClass} | AssetIndex: {assetIndex} | CP jars: {cpEntries.Count} | Nick: {request.Username} | RAM: {safeMaxRam} MB ===");
-        logOutput.Report($"[Launcher] MainClass: {mainClass} | AssetIndex: {assetIndex} | Bibliotek w classpath: {cpEntries.Count}");
+            $"=== Stone Launcher | Wersja: {effectiveVersionId} ({request.LoaderType}) | MainClass: {mainClass} | AssetIndex: {assetIndex} | CP jars: {cpEntries.Count} | Nick: {request.Username} | RAM: {safeMaxRam} MB ===");
+        logOutput.Report($"[Launcher] Profil: {effectiveVersionId} | MainClass: {mainClass} | AssetIndex: {assetIndex} | Bibliotek w classpath: {cpEntries.Count}");
 
         using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
 
@@ -191,14 +195,20 @@ public sealed class GameRunnerService
         if (!Directory.Exists(versionsDir))
             return null;
 
-        string directPath = Path.Combine(versionsDir, versionId, $"{versionId}.json");
-        if (File.Exists(directPath))
-            return directPath;
-
         string loaderLower = (loaderType ?? string.Empty).Trim().ToLowerInvariant();
         string verLower = versionId.Trim().ToLowerInvariant();
 
-        var candidates = new List<string>();
+        bool wantsNeoForge = loaderLower.Contains("neoforge", StringComparison.Ordinal) ||
+                             loaderLower.Contains("neo", StringComparison.Ordinal);
+        bool wantsForge = !wantsNeoForge && loaderLower.Contains("forge", StringComparison.Ordinal);
+        bool wantsFabric = loaderLower.Contains("fabric", StringComparison.Ordinal);
+        bool wantsVanilla = string.IsNullOrWhiteSpace(loaderLower) || loaderLower == "vanilla";
+
+        var neoForgeCandidates = new List<string>();
+        var forgeCandidates = new List<string>();
+        var fabricCandidates = new List<string>();
+        var otherCandidates = new List<string>();
+
         foreach (string dir in Directory.GetDirectories(versionsDir))
         {
             string dirName = Path.GetFileName(dir);
@@ -207,20 +217,44 @@ public sealed class GameRunnerService
                 continue;
 
             string nameLower = dirName.ToLowerInvariant();
-            if (nameLower.Contains(verLower, StringComparison.Ordinal))
-            {
-                if (!string.IsNullOrWhiteSpace(loaderLower) &&
-                    loaderLower != "vanilla" &&
-                    nameLower.Contains(loaderLower, StringComparison.Ordinal))
-                {
-                    return jsonCandidate;
-                }
+            bool matchesVersion = nameLower.Contains(verLower, StringComparison.Ordinal);
+            if (!matchesVersion)
+                continue;
 
-                candidates.Add(jsonCandidate);
-            }
+            bool isNeoForgeDir = nameLower.Contains("neoforge", StringComparison.Ordinal);
+            bool isForgeDir = !isNeoForgeDir && nameLower.Contains("forge", StringComparison.Ordinal);
+            bool isFabricDir = nameLower.Contains("fabric", StringComparison.Ordinal);
+
+            if (isNeoForgeDir)
+                neoForgeCandidates.Add(jsonCandidate);
+            else if (isForgeDir)
+                forgeCandidates.Add(jsonCandidate);
+            else if (isFabricDir)
+                fabricCandidates.Add(jsonCandidate);
+            else
+                otherCandidates.Add(jsonCandidate);
         }
 
-        return candidates.FirstOrDefault();
+        if (wantsNeoForge && neoForgeCandidates.Count > 0)
+            return neoForgeCandidates[0];
+
+        if (wantsForge && forgeCandidates.Count > 0)
+            return forgeCandidates[0];
+
+        if (wantsFabric && fabricCandidates.Count > 0)
+            return fabricCandidates[0];
+
+        string directPath = Path.Combine(versionsDir, versionId, $"{versionId}.json");
+        if (wantsVanilla && File.Exists(directPath))
+            return directPath;
+
+        if (File.Exists(directPath))
+            return directPath;
+
+        return neoForgeCandidates.FirstOrDefault()
+               ?? forgeCandidates.FirstOrDefault()
+               ?? fabricCandidates.FirstOrDefault()
+               ?? otherCandidates.FirstOrDefault();
     }
 
     private static (string? MainClass, string? AssetIndex) CollectFromVersionJson(
@@ -299,7 +333,6 @@ public sealed class GameRunnerService
         }
         catch
         {
-            
         }
 
         string versionFolder = Path.GetDirectoryName(jsonPath) ?? string.Empty;
@@ -353,7 +386,6 @@ public sealed class GameRunnerService
         }
         catch
         {
-            
         }
         finally
         {
