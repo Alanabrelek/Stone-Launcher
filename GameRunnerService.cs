@@ -92,6 +92,31 @@ public sealed class GameRunnerService
         argsBuilder.Append($"-Xms{minRam}M -Xmx{safeMaxRam}M ");
         argsBuilder.Append($"-Djava.library.path=\"{Path.Combine(request.GameDirectory, "natives")}\" ");
 
+        bool isModdedBootstrap = mainClass.Contains("bootstraplauncher", StringComparison.OrdinalIgnoreCase) ||
+                                 !(string.IsNullOrWhiteSpace(request.LoaderType) ||
+                                   request.LoaderType.Equals("vanilla", StringComparison.OrdinalIgnoreCase));
+
+        if (isModdedBootstrap)
+        {
+            string[] jvmModuleArgs =
+            [
+                "--add-opens java.base/java.lang.invoke=ALL-UNNAMED",
+                "--add-opens java.base/java.lang=ALL-UNNAMED",
+                "--add-opens java.base/java.lang.reflect=ALL-UNNAMED",
+                "--add-opens java.base/java.nio.file=ALL-UNNAMED",
+                "--add-opens java.base/java.util=ALL-UNNAMED",
+                "--add-exports cpw.mods.bootstraplauncher/cpw.mods.bootstraplauncher=ALL-UNNAMED",
+                "--add-exports jdk.naming.dns/com.sun.jndi.dns=ALL-UNNAMED",
+                "--add-exports java.net.http/jdk.internal.net.http=ALL-UNNAMED",
+                "--add-exports jdk.scripting.nashorn/jdk.nashorn.api.scripting=ALL-UNNAMED"
+            ];
+
+            foreach (string jvmArg in jvmModuleArgs)
+            {
+                argsBuilder.Append($"{jvmArg} ");
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(classpathValue))
         {
             argsBuilder.Append($"-cp \"{classpathValue}\" ");
@@ -198,11 +223,21 @@ public sealed class GameRunnerService
         string loaderLower = (loaderType ?? string.Empty).Trim().ToLowerInvariant();
         string verLower = versionId.Trim().ToLowerInvariant();
 
+        bool wantsVanilla = string.IsNullOrWhiteSpace(loaderLower) || loaderLower == "vanilla";
+        string directPath = Path.Combine(versionsDir, versionId, $"{versionId}.json");
+
+        if (wantsVanilla)
+        {
+            if (File.Exists(directPath))
+                return directPath;
+
+            return null;
+        }
+
         bool wantsNeoForge = loaderLower.Contains("neoforge", StringComparison.Ordinal) ||
                              loaderLower.Contains("neo", StringComparison.Ordinal);
         bool wantsForge = !wantsNeoForge && loaderLower.Contains("forge", StringComparison.Ordinal);
         bool wantsFabric = loaderLower.Contains("fabric", StringComparison.Ordinal);
-        bool wantsVanilla = string.IsNullOrWhiteSpace(loaderLower) || loaderLower == "vanilla";
 
         var neoForgeCandidates = new List<string>();
         var forgeCandidates = new List<string>();
@@ -243,10 +278,6 @@ public sealed class GameRunnerService
 
         if (wantsFabric && fabricCandidates.Count > 0)
             return fabricCandidates[0];
-
-        string directPath = Path.Combine(versionsDir, versionId, $"{versionId}.json");
-        if (wantsVanilla && File.Exists(directPath))
-            return directPath;
 
         if (File.Exists(directPath))
             return directPath;
