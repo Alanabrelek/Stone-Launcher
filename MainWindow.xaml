@@ -121,6 +121,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
         <Style x:Key="StoneCombo" TargetType="ComboBox">
             <Setter Property="Background" Value="{StaticResource StoneInputBg}"/>
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
@@ -306,7 +307,6 @@
                 </Border>
             </Grid>
         </Border>
-
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1.15*"/>
@@ -373,11 +373,18 @@
                         </ComboBox>
                         <TextBlock Text="Loader zostanie automatycznie przygotowany przy kliknięciu GRAJ." Foreground="{StaticResource TextMuted}" FontSize="12"/>
                     </StackPanel>
+
                     <Grid x:Name="PluginsPanel" Visibility="Collapsed">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="10"/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="8"/>
                             <RowDefinition Height="*"/>
+                            <RowDefinition Height="10"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="6"/>
+                            <RowDefinition Height="140"/>
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0">
@@ -385,13 +392,22 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="8"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="ModrinthSearchBox" Style="{StaticResource StoneInput}" Text="jei" KeyDown="ModrinthSearchBox_KeyDown"/>
                             <Button x:Name="SearchModrinthButton" Grid.Column="2" Content="Szukaj" Style="{StaticResource StoneBtn}" Click="SearchModrinth_Click"/>
+                            <Button x:Name="AddModFromFileButton" Grid.Column="4" Content="Dodaj moda" Style="{StaticResource StoneBtn}" Click="AddModFromFileButton_Click"/>
                         </Grid>
 
+                        <TextBlock x:Name="ModLoaderStatusTextBlock"
+                                   Grid.Row="2"
+                                   Text="Mody aktywne dla: Forge, NeoForge, Fabric."
+                                   Foreground="{StaticResource AccentMoss}"
+                                   FontSize="11.5"/>
+
                         <ListBox x:Name="ModrinthResultsListBox"
-                                 Grid.Row="2"
+                                 Grid.Row="4"
                                  Background="#13161B"
                                  BorderBrush="{StaticResource StoneBorder}"
                                  BorderThickness="1"
@@ -422,6 +438,30 @@
                                         </StackPanel>
                                         <Button Grid.Column="2" Content="Pobierz" Style="{StaticResource StoneBtn}" VerticalAlignment="Center" Tag="{Binding}" Click="DownloadModrinthMod_Click"/>
                                     </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <TextBlock Grid.Row="6"
+                                   Text="ZAINSTALOWANE MODY (FOLDER MODS)"
+                                   FontSize="11"
+                                   FontWeight="Bold"
+                                   Foreground="{StaticResource TextMuted}"/>
+
+                        <ListBox x:Name="InstalledModsListBox"
+                                 Grid.Row="8"
+                                 Background="#13161B"
+                                 BorderBrush="{StaticResource StoneBorder}"
+                                 BorderThickness="1"
+                                 Foreground="{StaticResource TextMain}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Content="{Binding DisplayName}"
+                                              IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                              Foreground="{StaticResource TextMain}"
+                                              VerticalAlignment="Center"
+                                              Click="ModToggle_Click"/>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
@@ -464,7 +504,6 @@
                     </StackPanel>
                 </Grid>
             </Border>
-
             <Border Grid.Column="2" Style="{StaticResource StonePanel}">
                 <Grid>
                     <Grid.RowDefinitions>
