@@ -4,7 +4,6 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -20,7 +19,7 @@ public partial class MainWindow : Window
 {
     private static readonly HttpClient SharedHttpClient = new()
     {
-        Timeout = TimeSpan.FromSeconds(45)
+        Timeout = TimeSpan.FromMinutes(3)
     };
 
     private static readonly string[] FallbackMinecraftVersions =
@@ -28,6 +27,7 @@ public partial class MainWindow : Window
         "1.21.4",
         "1.21.3",
         "1.20.4",
+        "1.20.1",
         "1.19.4",
         "1.18.2",
         "1.16.5",
@@ -37,6 +37,8 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<ModItem> _installedMods = [];
     private readonly ModrinthService _modrinthService;
     private readonly ModLoaderManager _modLoaderManager;
+    private readonly MojangVanillaService _vanillaService;
+    private readonly JavaRuntimeManager _javaRuntimeManager;
     private readonly GameRunnerService _gameRunnerService;
 
     private CancellationTokenSource? _activeCts;
@@ -48,27 +50,39 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        string gameDir = GetGameDirectory();
+        LauncherConfig config = LauncherConfig.LoadOrCreate(gameDir);
+
         _modrinthService = new ModrinthService(SharedHttpClient);
         _modLoaderManager = new ModLoaderManager(
             SharedHttpClient,
             new OfficialModLoaderUrlResolver(SharedHttpClient));
+        _vanillaService = new MojangVanillaService(SharedHttpClient);
+        _javaRuntimeManager = new JavaRuntimeManager(SharedHttpClient);
         _gameRunnerService = new GameRunnerService();
 
         InstalledModsListBox.ItemsSource = _installedMods;
 
-        if (string.IsNullOrWhiteSpace(UsernameTextBox.Text))
-            UsernameTextBox.Text = "GraczStone";
+        UsernameTextBox.Text = string.IsNullOrWhiteSpace(config.Username)
+            ? "ALANABRELEK"
+            : config.Username;
+
+        if (!string.IsNullOrWhiteSpace(config.ServerAddress))
+            ServerTextBox.Text = config.ServerAddress;
+
+        RamSlider.Value = Math.Clamp(config.RamMb, (int)RamSlider.Minimum, (int)RamSlider.Maximum);
+
+        if (!string.IsNullOrWhiteSpace(config.JavaExePath))
+            JavaPathTextBox.Text = config.JavaExePath;
+
+        SelectLoaderInComboBox(config.Loader);
 
         RefreshInstalledMods();
         UpdateSummaryTexts();
-        _ = LoadVersionsAsync(showStatusMessage: false);
+        _ = LoadVersionsAsync(showStatusMessage: false, preferredVersion: config.GameVersion);
     }
 
-    private string GetGameDirectory()
-    {
-        string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        return Path.Combine(appData, ".stone_minecraft");
-    }
+    private string GetGameDirectory() => LauncherConfig.GetDefaultGameDirectory();
 
     private string GetSelectedVersion()
     {
@@ -83,10 +97,48 @@ public partial class MainWindow : Window
 
     private string GetSelectedLoader()
     {
-        if (LoaderComboBox.SelectedItem is ComboBoxItem item && item.Content is string content && !string.IsNullOrWhiteSpace(content))
+        if (LoaderComboBox.SelectedItem is ComboBoxItem item &&
+            item.Content is string content &&
+            !string.IsNullOrWhiteSpace(content))
+        {
             return content.Trim();
+        }
 
         return "Forge";
+    }
+
+    private void SelectLoaderInComboBox(string? loaderName)
+    {
+        if (string.IsNullOrWhiteSpace(loaderName))
+            return;
+
+        foreach (object obj in LoaderComboBox.Items)
+        {
+            if (obj is ComboBoxItem item &&
+                item.Content is string text &&
+                string.Equals(text.Trim(), loaderName.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                LoaderComboBox.SelectedItem = item;
+                return;
+            }
+        }
+    }
+
+    private void PersistConfig(string? resolvedJavaPath = null)
+    {
+        string gameDir = GetGameDirectory();
+        var cfg = new LauncherConfig
+        {
+            Username = string.IsNullOrWhiteSpace(UsernameTextBox.Text) ? "ALANABRELEK" : UsernameTextBox.Text.Trim(),
+            GameVersion = GetSelectedVersion(),
+            Loader = GetSelectedLoader(),
+            ServerAddress = string.IsNullOrWhiteSpace(ServerTextBox.Text) ? null : ServerTextBox.Text.Trim(),
+            RamMb = (int)RamSlider.Value,
+            JavaExePath = !string.IsNullOrWhiteSpace(JavaPathTextBox.Text)
+                ? JavaPathTextBox.Text.Trim()
+                : (resolvedJavaPath ?? string.Empty)
+        };
+        cfg.Save(gameDir);
     }
 
     private void UpdateSummaryTexts()
@@ -95,7 +147,9 @@ public partial class MainWindow : Window
         string loader = GetSelectedLoader();
         int ram = (int)RamSlider.Value;
         string server = ServerTextBox.Text.Trim();
+        string username = string.IsNullOrWhiteSpace(UsernameTextBox.Text) ? "ALANABRELEK" : UsernameTextBox.Text.Trim();
 
+        PlayerBadgeTextBlock.Text = $"Gracz: {username}";
         ActiveProfileSummaryTextBlock.Text = $"{version} • {loader}";
         ServerInfoTextBlock.Text = string.IsNullOrWhiteSpace(server)
             ? "Serwer: brak (menu główne gry)"
@@ -114,36 +168,21 @@ public partial class MainWindow : Window
         await LoadVersionsAsync(showStatusMessage: true);
     }
 
-    private async Task LoadVersionsAsync(bool showStatusMessage = false)
+    private async Task LoadVersionsAsync(bool showStatusMessage = false, string? preferredVersion = null)
     {
-        string previousSelection = GetSelectedVersion();
+        string targetSelection = !string.IsNullOrWhiteSpace(preferredVersion)
+            ? preferredVersion.Trim()
+            : GetSelectedVersion();
+
         var versions = new List<string>();
 
         try
         {
             if (showStatusMessage)
-            {
                 StatusTextBlock.Text = "Pobieranie listy wersji z Mojang...";
-            }
 
-            using var jsonDoc = await JsonDocument.ParseAsync(
-                await SharedHttpClient.GetStreamAsync("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"));
-
-            if (jsonDoc.RootElement.TryGetProperty("versions", out var versionsArray) &&
-                versionsArray.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in versionsArray.EnumerateArray())
-                {
-                    string? type = item.TryGetProperty("type", out var typeProp) ? typeProp.GetString() : null;
-                    string? id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() : null;
-
-                    if (string.Equals(type, "release", StringComparison.OrdinalIgnoreCase) &&
-                        !string.IsNullOrWhiteSpace(id))
-                    {
-                        versions.Add(id);
-                    }
-                }
-            }
+            List<string> fetched = await _vanillaService.FetchReleaseVersionsAsync(CancellationToken.None);
+            versions.AddRange(fetched);
         }
         catch (Exception ex)
         {
@@ -161,9 +200,9 @@ public partial class MainWindow : Window
             VersionComboBox.Items.Add(version);
         }
 
-        if (VersionComboBox.Items.Contains(previousSelection))
+        if (VersionComboBox.Items.Contains(targetSelection))
         {
-            VersionComboBox.SelectedItem = previousSelection;
+            VersionComboBox.SelectedItem = targetSelection;
         }
         else if (VersionComboBox.Items.Contains("1.21.3"))
         {
@@ -178,9 +217,7 @@ public partial class MainWindow : Window
         AppendConsoleLine($"[Wersje] Załadowano wersji: {VersionComboBox.Items.Count}.");
 
         if (showStatusMessage)
-        {
             StatusTextBlock.Text = $"Załadowano {VersionComboBox.Items.Count} wersji.";
-        }
     }
 
     private void RefreshInstalledMods()
@@ -357,26 +394,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private string ResolveJavaExecutable(string configuredPath)
-    {
-        if (!string.IsNullOrWhiteSpace(configuredPath))
-            return configuredPath.Trim();
-
-        string? javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
-        if (!string.IsNullOrWhiteSpace(javaHome))
-        {
-            string javawExe = Path.Combine(javaHome.Trim(), "bin", "javaw.exe");
-            if (File.Exists(javawExe))
-                return javawExe;
-
-            string javaExe = Path.Combine(javaHome.Trim(), "bin", "java.exe");
-            if (File.Exists(javaExe))
-                return javaExe;
-        }
-
-        return "javaw.exe";
-    }
-
     private async void LaunchButton_Click(object sender, RoutedEventArgs e)
     {
         if (_activeCts is not null)
@@ -386,10 +403,12 @@ public partial class MainWindow : Window
         string gameDir = GetGameDirectory();
         string versionId = GetSelectedVersion();
         string loaderName = GetSelectedLoader();
-        string username = string.IsNullOrWhiteSpace(UsernameTextBox.Text) ? "GraczStone" : UsernameTextBox.Text.Trim();
+        string username = string.IsNullOrWhiteSpace(UsernameTextBox.Text) ? "ALANABRELEK" : UsernameTextBox.Text.Trim();
         int ramMb = (int)RamSlider.Value;
         string? serverAddress = string.IsNullOrWhiteSpace(ServerTextBox.Text) ? null : ServerTextBox.Text.Trim();
-        string javaPath = ResolveJavaExecutable(JavaPathTextBox.Text);
+        string configuredJava = JavaPathTextBox.Text.Trim();
+
+        PersistConfig();
 
         _activeCts = new CancellationTokenSource();
         LaunchButton.IsEnabled = false;
@@ -399,9 +418,22 @@ public partial class MainWindow : Window
 
         try
         {
+            string javaExePath = await _javaRuntimeManager.EnsureJavaForGameVersionAsync(
+                gameDir,
+                versionId,
+                configuredJava,
+                progress,
+                _activeCts.Token);
+
+            await _vanillaService.EnsureVanillaInstalledAsync(
+                gameDir,
+                versionId,
+                progress,
+                _activeCts.Token);
+
             await _modLoaderManager.EnsureInstalledAsync(
                 gameDir,
-                javaPath,
+                javaExePath,
                 loaderName,
                 versionId,
                 progress,
@@ -409,10 +441,10 @@ public partial class MainWindow : Window
 
             var request = new LaunchRequest(
                 gameDir,
+                javaExePath,
                 versionId,
                 loaderName,
                 username,
-                javaPath,
                 ramMb,
                 serverAddress,
                 Array.Empty<string>());
@@ -466,6 +498,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) == true)
         {
             JavaPathTextBox.Text = dialog.FileName;
+            PersistConfig(dialog.FileName);
         }
     }
 
