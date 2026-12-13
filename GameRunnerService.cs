@@ -19,6 +19,11 @@ public sealed class GameRunnerService
     [
         "bootstraplauncher-",
         "securejarhandler-",
+        "jopt-simple-",
+        "log4j-",
+        "slf4j-",
+        "typetools-",
+        "ecj-",
         "asm-",
         "asm-commons-",
         "asm-tree-",
@@ -106,27 +111,25 @@ public sealed class GameRunnerService
             cpEntries.Add(clientJarCandidate);
         }
 
-        var moduleJars = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var candidateModuleJars = new List<string>();
+        var seenModuleJarPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (string jar in cpEntries)
         {
-            string fileName = Path.GetFileName(jar);
-            if (ModuleJarPrefixes.Any(prefix => fileName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
-            {
-                moduleJars.Add(jar);
-            }
+            if (seenModuleJarPaths.Add(jar))
+                candidateModuleJars.Add(jar);
         }
 
         if (Directory.Exists(librariesDir))
         {
             foreach (string jar in Directory.EnumerateFiles(librariesDir, "*.jar", SearchOption.AllDirectories))
             {
-                string fileName = Path.GetFileName(jar);
-                if (ModuleJarPrefixes.Any(prefix => fileName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
-                {
-                    moduleJars.Add(jar);
-                }
+                if (seenModuleJarPaths.Add(jar))
+                    candidateModuleJars.Add(jar);
             }
         }
+
+        var moduleJars = SelectDeduplicatedModuleJars(candidateModuleJars);
 
         string classpathValue = string.Join(";", cpEntries);
 
@@ -258,6 +261,26 @@ public sealed class GameRunnerService
 
         await WriteLineLockedAsync(logWriter, $"=== Zakończono z kodem wyjścia: {process.ExitCode} ===");
         return process.ExitCode;
+    }
+
+    private static List<string> SelectDeduplicatedModuleJars(IEnumerable<string> jars)
+    {
+        var selected = new List<string>();
+
+        foreach (string prefix in ModuleJarPrefixes)
+        {
+            string? chosen = jars
+                .Where(jar => Path.GetFileName(jar).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(jar => jar, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+
+            if (!string.IsNullOrWhiteSpace(chosen) && !selected.Contains(chosen, StringComparer.OrdinalIgnoreCase))
+            {
+                selected.Add(chosen);
+            }
+        }
+
+        return selected;
     }
 
     private static string? ResolveVersionJsonPath(string gameDirectory, string versionId, string loaderType)
