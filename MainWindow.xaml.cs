@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -17,6 +18,8 @@ namespace StoneLauncher;
 
 public partial class MainWindow : Window
 {
+    private const int MaxConsoleLines = 1500;
+
     private static readonly HttpClient SharedHttpClient = new()
     {
         Timeout = TimeSpan.FromMinutes(3)
@@ -41,14 +44,22 @@ public partial class MainWindow : Window
     private readonly JavaRuntimeManager _javaRuntimeManager;
     private readonly GameRunnerService _gameRunnerService;
 
+    private readonly ConcurrentQueue<string> _pendingLogLines = new();
+    private readonly DispatcherTimer _consoleFlushTimer;
+
     private CancellationTokenSource? _activeCts;
-    private DateTime _lastConsoleScrollUtc = DateTime.MinValue;
-    private bool _scrollScheduled;
     private int _launchesCount;
 
     public MainWindow()
     {
         InitializeComponent();
+
+        _consoleFlushTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(140)
+        };
+        _consoleFlushTimer.Tick += ConsoleFlushTimer_Tick;
+        _consoleFlushTimer.Start();
 
         string gameDir = GetGameDirectory();
         LauncherConfig config = LauncherConfig.LoadOrCreate(gameDir);
@@ -80,6 +91,13 @@ public partial class MainWindow : Window
         RefreshInstalledMods();
         UpdateSummaryTexts();
         _ = LoadVersionsAsync(showStatusMessage: false, preferredVersion: config.GameVersion);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _consoleFlushTimer.Stop();
+        _consoleFlushTimer.Tick -= ConsoleFlushTimer_Tick;
+        base.OnClosed(e);
     }
 
     private string GetGameDirectory() => LauncherConfig.GetDefaultGameDirectory();
@@ -483,6 +501,7 @@ public partial class MainWindow : Window
 
     private void ClearLogs_Click(object sender, RoutedEventArgs e)
     {
+        while (_pendingLogLines.TryDequeue(out _)) { }
         ConsoleTextBox.Clear();
         StatusTextBlock.Text = "Wyczyszczono logi.";
     }
@@ -504,36 +523,51 @@ public partial class MainWindow : Window
 
     private void AppendConsoleLine(string line)
     {
-        if (!Dispatcher.CheckAccess())
-        {
-            Dispatcher.BeginInvoke(
-                DispatcherPriority.Background,
-                () => AppendConsoleLine(line));
+        _pendingLogLines.Enqueue(line);
+    }
+
+    private void ConsoleFlushTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_pendingLogLines.IsEmpty)
             return;
+
+        var batch = new List<string>();
+        string? lastLine = null;
+
+        while (batch.Count < 250 && _pendingLogLines.TryDequeue(out string? line))
+        {
+            if (line is null) continue;
+            batch.Add(line);
+            lastLine = line;
         }
 
-        ConsoleTextBox.AppendText($"{line}{Environment.NewLine}");
-        StatusTextBlock.Text = line;
+        if (batch.Count == 0)
+            return;
 
-        DateTime now = DateTime.UtcNow;
-        if ((now - _lastConsoleScrollUtc).TotalMilliseconds >= 120)
+        ConsoleTextBox.AppendText(string.Join(Environment.NewLine, batch) + Environment.NewLine);
+
+        if (lastLine is not null)
+            StatusTextBlock.Text = lastLine;
+
+        if (ConsoleTextBox.LineCount > MaxConsoleLines)
         {
-            _lastConsoleScrollUtc = now;
-            _scrollScheduled = false;
-            ConsoleTextBox.ScrollToEnd();
+            int removeLines = ConsoleTextBox.LineCount - MaxConsoleLines;
+            int charIndex = 0;
+            for (int i = 0; i < removeLines && i < ConsoleTextBox.LineCount; i++)
+            {
+                charIndex += ConsoleTextBox.GetLineLength(i);
+                if (i < ConsoleTextBox.LineCount - 1)
+                    charIndex += Environment.NewLine.Length;
+            }
+
+            if (charIndex > 0 && charIndex <= ConsoleTextBox.Text.Length)
+            {
+                ConsoleTextBox.Select(0, charIndex);
+                ConsoleTextBox.SelectedText = string.Empty;
+            }
         }
-        else if (!_scrollScheduled)
-        {
-            _scrollScheduled = true;
-            Dispatcher.BeginInvoke(
-                DispatcherPriority.Background,
-                () =>
-                {
-                    _scrollScheduled = false;
-                    _lastConsoleScrollUtc = DateTime.UtcNow;
-                    ConsoleTextBox.ScrollToEnd();
-                });
-        }
+
+        ConsoleTextBox.ScrollToEnd();
     }
 
     private void ShowTab(Panel targetPanel)
