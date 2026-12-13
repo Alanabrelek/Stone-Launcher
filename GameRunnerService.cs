@@ -13,6 +13,7 @@ namespace StoneLauncher.Core;
 public sealed class GameRunnerService
 {
     private readonly SemaphoreSlim _downloadGate = new(4, 4);
+    private readonly SemaphoreSlim _logFileLock = new(1, 1);
 
     public async Task<int> RunAsync(
         LaunchRequest request,
@@ -139,7 +140,8 @@ public sealed class GameRunnerService
             FileShare.ReadWrite);
         await using var logWriter = new StreamWriter(logFileStream, Encoding.UTF8) { AutoFlush = true };
 
-        await logWriter.WriteLineAsync(
+        await WriteLineLockedAsync(
+            logWriter,
             $"=== Stone Launcher | Wersja: {request.VersionId} ({request.LoaderType}) | MainClass: {mainClass} | AssetIndex: {assetIndex} | CP jars: {cpEntries.Count} | Nick: {request.Username} | RAM: {safeMaxRam} MB ===");
         logOutput.Report($"[Launcher] MainClass: {mainClass} | AssetIndex: {assetIndex} | Bibliotek w classpath: {cpEntries.Count}");
 
@@ -179,7 +181,7 @@ public sealed class GameRunnerService
             throw;
         }
 
-        await logWriter.WriteLineAsync($"=== Zakończono z kodem wyjścia: {process.ExitCode} ===");
+        await WriteLineLockedAsync(logWriter, $"=== Zakończono z kodem wyjścia: {process.ExitCode} ===");
         return process.ExitCode;
     }
 
@@ -297,7 +299,7 @@ public sealed class GameRunnerService
         }
         catch
         {
-            // Ignorujemy uszkodzone wpisy JSON podczas składania classpath
+            
         }
 
         string versionFolder = Path.GetDirectoryName(jsonPath) ?? string.Empty;
@@ -342,15 +344,23 @@ public sealed class GameRunnerService
         }
     }
 
-    private static async Task WriteLineSafeAsync(StreamWriter writer, string line)
+    private async Task WriteLineLockedAsync(StreamWriter writer, string line)
     {
+        await _logFileLock.WaitAsync();
         try
         {
             await writer.WriteLineAsync(line);
         }
         catch
         {
-            // Ignorujemy błędy zapisu przy nagłym zamknięciu strumienia
+            
+        }
+        finally
+        {
+            _logFileLock.Release();
         }
     }
+
+    private Task WriteLineSafeAsync(StreamWriter writer, string line) =>
+        WriteLineLockedAsync(writer, line);
 }
