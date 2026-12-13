@@ -325,51 +325,100 @@ public sealed class ModLoaderManager
 
         statusProgress.Report($"Instalowanie {loader} {gameVersion} do .stone_minecraft...");
         var outputLines = new List<string>();
+        var linesLock = new object();
+        long lastProgressTicks = Environment.TickCount64;
+        string? latestSummaryLine = null;
 
-        var psi = new ProcessStartInfo
+        int exitCode = await Task.Run(async () =>
         {
-            FileName = javaExePath,
-            Arguments = $"-jar \"{jarPath}\" --installClient \"{minecraftRootDir}\"",
-            WorkingDirectory = minecraftRootDir,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        psi.EnvironmentVariables.Remove("_JAVA_OPTIONS");
-        psi.EnvironmentVariables.Remove("JAVA_TOOL_OPTIONS");
+            var psi = new ProcessStartInfo
+            {
+                FileName = javaExePath,
+                Arguments = $"-jar \"{jarPath}\" --installClient \"{minecraftRootDir}\"",
+                WorkingDirectory = minecraftRootDir,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            psi.EnvironmentVariables.Remove("_JAVA_OPTIONS");
+            psi.EnvironmentVariables.Remove("JAVA_TOOL_OPTIONS");
 
-        using var process = new Process { StartInfo = psi };
-        process.OutputDataReceived += (_, e) =>
+            using var process = new Process { StartInfo = psi };
+
+            void HandleLine(string? data, bool isError)
+            {
+                if (string.IsNullOrWhiteSpace(data))
+                    return;
+
+                string formatted = isError ? $"[ERR] {data}" : data;
+                lock (linesLock)
+                {
+                    outputLines.Add(formatted);
+                }
+
+                long now = Environment.TickCount64;
+                bool important = isError ||
+                                 data.Contains("Downloading", StringComparison.OrdinalIgnoreCase) ||
+                                 data.Contains("Extracting", StringComparison.OrdinalIgnoreCase) ||
+                                 data.Contains("Installed", StringComparison.OrdinalIgnoreCase) ||
+                                 data.Contains("Error", StringComparison.OrdinalIgnoreCase) ||
+                                 data.Contains("Exception", StringComparison.OrdinalIgnoreCase);
+
+                if (important || now - lastProgressTicks >= 600)
+                {
+                    lastProgressTicks = now;
+                    latestSummaryLine = data;
+                    statusProgress.Report($"[{loader}] {data}");
+                }
+            }
+
+            process.OutputDataReceived += (_, e) => HandleLine(e.Data, isError: false);
+            process.ErrorDataReceived += (_, e) => HandleLine(e.Data, isError: true);
+
+            if (!process.Start())
+                throw new InvalidOperationException($"Nie udało się uruchomić instalatora {loader}.");
+
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+
+            try
+            {
+                await process.WaitForExitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                if (!process.HasExited)
+                {
+                    try { process.Kill(entireProcessTree: true); } catch { }
+                }
+                throw;
+            }
+
+            return process.ExitCode;
+        }, cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(latestSummaryLine))
         {
-            if (string.IsNullOrWhiteSpace(e.Data)) return;
-            outputLines.Add(e.Data);
-            statusProgress.Report($"[{loader}] {e.Data}");
-        };
-        process.ErrorDataReceived += (_, e) =>
-        {
-            if (string.IsNullOrWhiteSpace(e.Data)) return;
-            outputLines.Add($"[ERR] {e.Data}");
-            statusProgress.Report($"[{loader} ERR] {e.Data}");
-        };
+            statusProgress.Report($"[{loader}] {latestSummaryLine}");
+        }
 
-        if (!process.Start())
-            throw new InvalidOperationException($"Nie udało się uruchomić instalatora {loader}.");
-
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-        await process.WaitForExitAsync(cancellationToken);
-
-        if (process.ExitCode != 0)
+        if (exitCode != 0)
         {
             string installerLogTail = ReadLatestInstallerLogTail(minecraftRootDir, jarPath);
             var sb = new StringBuilder();
-            sb.Append($"Instalator {loader} zakończył się błędem (kod {process.ExitCode}).");
+            sb.Append($"Instalator {loader} zakończył się błędem (kod {exitCode}).");
 
-            if (outputLines.Count > 0)
+            List<string> tailSnapshot;
+            lock (linesLock)
+            {
+                tailSnapshot = outputLines.TakeLast(6).ToList();
+            }
+
+            if (tailSnapshot.Count > 0)
             {
                 sb.AppendLine();
-                sb.Append(string.Join(Environment.NewLine, outputLines.TakeLast(6)));
+                sb.Append(string.Join(Environment.NewLine, tailSnapshot));
             }
 
             if (!string.IsNullOrWhiteSpace(installerLogTail))
@@ -461,7 +510,7 @@ public sealed class ModLoaderManager
         }
         catch
         {
-            // Ignorujemy uszkodzone pliki JSON podczas skanowania
+        
         }
 
         return false;
