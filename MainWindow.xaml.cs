@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -21,6 +22,17 @@ public partial class MainWindow : Window
     {
         Timeout = TimeSpan.FromSeconds(45)
     };
+
+    private static readonly string[] FallbackMinecraftVersions =
+    [
+        "1.21.4",
+        "1.21.3",
+        "1.20.4",
+        "1.19.4",
+        "1.18.2",
+        "1.16.5",
+        "1.12.2"
+    ];
 
     private readonly ObservableCollection<ModItem> _installedMods = [];
     private readonly ModrinthService _modrinthService;
@@ -49,6 +61,7 @@ public partial class MainWindow : Window
 
         RefreshInstalledMods();
         UpdateSummaryTexts();
+        _ = LoadVersionsAsync(showStatusMessage: false);
     }
 
     private string GetGameDirectory()
@@ -94,6 +107,80 @@ public partial class MainWindow : Window
         ModLoaderStatusTextBlock.Text = string.Equals(loader, "Vanilla", StringComparison.OrdinalIgnoreCase)
             ? "Wybrano Vanilla — mody nie będą ładowane."
             : $"Mody aktywne dla: {loader} ({version}).";
+    }
+
+    private async void RefreshVersions_Click(object sender, RoutedEventArgs e)
+    {
+        await LoadVersionsAsync(showStatusMessage: true);
+    }
+
+    private async Task LoadVersionsAsync(bool showStatusMessage = false)
+    {
+        string previousSelection = GetSelectedVersion();
+        var versions = new List<string>();
+
+        try
+        {
+            if (showStatusMessage)
+            {
+                StatusTextBlock.Text = "Pobieranie listy wersji z Mojang...";
+            }
+
+            using var jsonDoc = await JsonDocument.ParseAsync(
+                await SharedHttpClient.GetStreamAsync("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"));
+
+            if (jsonDoc.RootElement.TryGetProperty("versions", out var versionsArray) &&
+                versionsArray.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in versionsArray.EnumerateArray())
+                {
+                    string? type = item.TryGetProperty("type", out var typeProp) ? typeProp.GetString() : null;
+                    string? id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() : null;
+
+                    if (string.Equals(type, "release", StringComparison.OrdinalIgnoreCase) &&
+                        !string.IsNullOrWhiteSpace(id))
+                    {
+                        versions.Add(id);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppendConsoleLine($"[Wersje] Nie udało się pobrać manifestu Mojang ({ex.Message}) — użyto listy zapasowej.");
+        }
+
+        if (versions.Count == 0)
+        {
+            versions.AddRange(FallbackMinecraftVersions);
+        }
+
+        VersionComboBox.Items.Clear();
+        foreach (string version in versions)
+        {
+            VersionComboBox.Items.Add(version);
+        }
+
+        if (VersionComboBox.Items.Contains(previousSelection))
+        {
+            VersionComboBox.SelectedItem = previousSelection;
+        }
+        else if (VersionComboBox.Items.Contains("1.21.3"))
+        {
+            VersionComboBox.SelectedItem = "1.21.3";
+        }
+        else if (VersionComboBox.Items.Count > 0)
+        {
+            VersionComboBox.SelectedIndex = 0;
+        }
+
+        UpdateSummaryTexts();
+        AppendConsoleLine($"[Wersje] Załadowano wersji: {VersionComboBox.Items.Count}.");
+
+        if (showStatusMessage)
+        {
+            StatusTextBlock.Text = $"Załadowano {VersionComboBox.Items.Count} wersji.";
+        }
     }
 
     private void RefreshInstalledMods()
@@ -380,12 +467,6 @@ public partial class MainWindow : Window
         {
             JavaPathTextBox.Text = dialog.FileName;
         }
-    }
-
-    private void RefreshVersions_Click(object sender, RoutedEventArgs e)
-    {
-        UpdateSummaryTexts();
-        AppendConsoleLine("[Wersje] Odświeżono listę wersji i podsumowanie.");
     }
 
     private void AppendConsoleLine(string line)
