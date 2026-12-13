@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Threading;
@@ -94,8 +92,7 @@ public partial class MainWindow : Window
         {
         }
     }
-
-    private void ShowSection(string sectionName)
+        private void ShowSection(string sectionName)
     {
         HomeStagePanel.Visibility = sectionName == "Dom" ? Visibility.Visible : Visibility.Collapsed;
         VersionsPanel.Visibility = sectionName == "Wersje" ? Visibility.Visible : Visibility.Collapsed;
@@ -187,7 +184,8 @@ public partial class MainWindow : Window
         RefreshSummaryCards();
         return cfg;
     }
-        private async void LaunchButton_Click(object sender, RoutedEventArgs e)
+
+    private async void LaunchButton_Click(object sender, RoutedEventArgs e)
     {
         LauncherConfig current = ReadConfigFromUi();
 
@@ -271,8 +269,7 @@ public partial class MainWindow : Window
             _cts = null;
         }
     }
-
-    private async void SearchModrinth_Click(object sender, RoutedEventArgs e)
+        private async void SearchModrinth_Click(object sender, RoutedEventArgs e)
     {
         LauncherConfig current = ReadConfigFromUi();
         SearchModrinthButton.IsEnabled = false;
@@ -339,16 +336,6 @@ public partial class MainWindow : Window
         PopulateVersionsList(currentSelection);
         _ = SyncMojangVersionsInBackgroundAsync();
         AppendConsoleLine("Odświeżono listę wersji.");
-    }
-
-    private void OpenGameFolder_Click(object sender, RoutedEventArgs e)
-    {
-        Directory.CreateDirectory(_gameDirectory);
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = _gameDirectory,
-            UseShellExecute = true
-        });
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
