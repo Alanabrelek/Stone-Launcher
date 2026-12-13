@@ -15,6 +15,26 @@ public sealed class GameRunnerService
     private readonly SemaphoreSlim _downloadGate = new(4, 4);
     private readonly SemaphoreSlim _logFileLock = new(1, 1);
 
+    private static readonly string[] ModuleJarPrefixes =
+    [
+        "bootstraplauncher-",
+        "securejarhandler-",
+        "asm-",
+        "asm-commons-",
+        "asm-tree-",
+        "asm-util-",
+        "asm-analysis-",
+        "modlauncher-",
+        "mergetool-",
+        "jarjar-",
+        "fmlloader-",
+        "fmlcore-",
+        "javafmllanguage-",
+        "mclanguage-",
+        "accessors-",
+        "unsafe-"
+    ];
+
     public async Task<int> RunAsync(
         LaunchRequest request,
         IProgress<string> logOutput,
@@ -86,6 +106,28 @@ public sealed class GameRunnerService
             cpEntries.Add(clientJarCandidate);
         }
 
+        var moduleJars = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string jar in cpEntries)
+        {
+            string fileName = Path.GetFileName(jar);
+            if (ModuleJarPrefixes.Any(prefix => fileName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+            {
+                moduleJars.Add(jar);
+            }
+        }
+
+        if (Directory.Exists(librariesDir))
+        {
+            foreach (string jar in Directory.EnumerateFiles(librariesDir, "*.jar", SearchOption.AllDirectories))
+            {
+                string fileName = Path.GetFileName(jar);
+                if (ModuleJarPrefixes.Any(prefix => fileName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+                {
+                    moduleJars.Add(jar);
+                }
+            }
+        }
+
         string classpathValue = string.Join(";", cpEntries);
 
         var argsBuilder = new StringBuilder();
@@ -98,6 +140,12 @@ public sealed class GameRunnerService
 
         if (isModdedBootstrap)
         {
+            if (moduleJars.Count > 0)
+            {
+                argsBuilder.Append($"-p \"{string.Join(";", moduleJars)}\" ");
+                argsBuilder.Append("--add-modules ALL-MODULE-PATH ");
+            }
+
             string[] jvmModuleArgs =
             [
                 "--add-opens java.base/java.lang.invoke=ALL-UNNAMED",
@@ -105,10 +153,8 @@ public sealed class GameRunnerService
                 "--add-opens java.base/java.lang.reflect=ALL-UNNAMED",
                 "--add-opens java.base/java.nio.file=ALL-UNNAMED",
                 "--add-opens java.base/java.util=ALL-UNNAMED",
-                "--add-exports cpw.mods.bootstraplauncher/cpw.mods.bootstraplauncher=ALL-UNNAMED",
                 "--add-exports jdk.naming.dns/com.sun.jndi.dns=ALL-UNNAMED",
-                "--add-exports java.net.http/jdk.internal.net.http=ALL-UNNAMED",
-                "--add-exports jdk.scripting.nashorn/jdk.nashorn.api.scripting=ALL-UNNAMED"
+                "--add-exports java.net.http/jdk.internal.net.http=ALL-UNNAMED"
             ];
 
             foreach (string jvmArg in jvmModuleArgs)
@@ -171,7 +217,7 @@ public sealed class GameRunnerService
 
         await WriteLineLockedAsync(
             logWriter,
-            $"=== Stone Launcher | Wersja: {effectiveVersionId} ({request.LoaderType}) | MainClass: {mainClass} | AssetIndex: {assetIndex} | CP jars: {cpEntries.Count} | Nick: {request.Username} | RAM: {safeMaxRam} MB ===");
+            $"=== Stone Launcher | Wersja: {effectiveVersionId} ({request.LoaderType}) | MainClass: {mainClass} | AssetIndex: {assetIndex} | CP jars: {cpEntries.Count} | Mod jars: {moduleJars.Count} | Nick: {request.Username} | RAM: {safeMaxRam} MB ===");
         logOutput.Report($"[Launcher] Profil: {effectiveVersionId} | MainClass: {mainClass} | AssetIndex: {assetIndex} | Bibliotek w classpath: {cpEntries.Count}");
 
         using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
