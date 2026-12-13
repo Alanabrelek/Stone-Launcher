@@ -109,8 +109,15 @@ public partial class MainWindow : Window
                                f.EndsWith(".jar.disabled", StringComparison.OrdinalIgnoreCase))
                      .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
         {
-            // Dopasuj do swojego ModItem, jeśli używa innej metody fabrykującej niż FromFilePath
-            _installedMods.Add(ModItem.FromFilePath(filePath));
+            string fileName = Path.GetFileName(filePath);
+            bool isEnabled = fileName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase);
+
+            _installedMods.Add(new ModItem
+            {
+                FileName = fileName,
+                FullPath = filePath,
+                IsEnabled = isEnabled
+            });
         }
     }
 
@@ -121,11 +128,39 @@ public partial class MainWindow : Window
 
         try
         {
-            bool desiredEnabled = mod.IsEnabled;
-            // Dopasuj do swojego ModItem, jeśli używa innej metody przełączania niż ToggleEnabled
-            mod.ToggleEnabled(desiredEnabled);
+            if (string.IsNullOrWhiteSpace(mod.FullPath) || !File.Exists(mod.FullPath))
+            {
+                RefreshInstalledMods();
+                return;
+            }
+
+            bool enable = mod.IsEnabled;
+            string currentPath = mod.FullPath;
+            string targetPath;
+
+            if (enable)
+            {
+                targetPath = currentPath.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase)
+                    ? currentPath[..^".disabled".Length]
+                    : currentPath;
+            }
+            else
+            {
+                targetPath = currentPath.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase)
+                    ? currentPath
+                    : $"{currentPath}.disabled";
+            }
+
+            if (!string.Equals(currentPath, targetPath, StringComparison.OrdinalIgnoreCase))
+            {
+                if (File.Exists(targetPath))
+                    File.Delete(targetPath);
+
+                File.Move(currentPath, targetPath);
+            }
+
             RefreshInstalledMods();
-            AppendConsoleLine($"[Mody] {(desiredEnabled ? "Włączono" : "Wyłączono")}: {mod}");
+            AppendConsoleLine($"[Mody] {(enable ? "Włączono" : "Wyłączono")}: {mod.DisplayName}");
         }
         catch (Exception ex)
         {
@@ -243,9 +278,9 @@ public partial class MainWindow : Window
         string? javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
         if (!string.IsNullOrWhiteSpace(javaHome))
         {
-            string candidate = Path.Combine(javaHome.Trim(), "bin", "javaw.exe");
-            if (File.Exists(candidate))
-                return candidate;
+            string javawExe = Path.Combine(javaHome.Trim(), "bin", "javaw.exe");
+            if (File.Exists(javawExe))
+                return javawExe;
 
             string javaExe = Path.Combine(javaHome.Trim(), "bin", "java.exe");
             if (File.Exists(javaExe))
@@ -266,10 +301,8 @@ public partial class MainWindow : Window
         string loaderName = GetSelectedLoader();
         string username = string.IsNullOrWhiteSpace(UsernameTextBox.Text) ? "GraczStone" : UsernameTextBox.Text.Trim();
         int ramMb = (int)RamSlider.Value;
-        string serverAddress = ServerTextBox.Text.Trim();
+        string? serverAddress = string.IsNullOrWhiteSpace(ServerTextBox.Text) ? null : ServerTextBox.Text.Trim();
         string javaPath = ResolveJavaExecutable(JavaPathTextBox.Text);
-
-        LauncherConfig.ValidateJavaExecutable(javaPath);
 
         _activeCts = new CancellationTokenSource();
         LaunchButton.IsEnabled = false;
@@ -287,10 +320,6 @@ public partial class MainWindow : Window
                 progress,
                 _activeCts.Token);
 
-            string[] extraArgs = string.IsNullOrWhiteSpace(serverAddress)
-                ? Array.Empty<string>()
-                : ["--server", serverAddress];
-
             var request = new LaunchRequest(
                 gameDir,
                 versionId,
@@ -298,7 +327,8 @@ public partial class MainWindow : Window
                 username,
                 javaPath,
                 ramMb,
-                extraArgs);
+                serverAddress,
+                Array.Empty<string>());
 
             _launchesCount++;
             UpdateSummaryTexts();
