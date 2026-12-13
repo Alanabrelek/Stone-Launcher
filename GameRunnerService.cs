@@ -19,6 +19,7 @@ public sealed class GameRunnerService
     [
         "bootstraplauncher-",
         "securejarhandler-",
+        "jopt-simple-",
         "asm-",
         "asm-commons-",
         "asm-tree-",
