@@ -218,10 +218,13 @@ public sealed class GameRunnerService
             FileShare.ReadWrite);
         await using var logWriter = new StreamWriter(logFileStream, Encoding.UTF8) { AutoFlush = true };
 
+        string joptFound = moduleJars.FirstOrDefault(j =>
+            Path.GetFileName(j).Contains("jopt", StringComparison.OrdinalIgnoreCase)) ?? "BRAK";
+
         await WriteLineLockedAsync(
             logWriter,
-            $"=== Stone Launcher | Wersja: {effectiveVersionId} ({request.LoaderType}) | MainClass: {mainClass} | AssetIndex: {assetIndex} | CP jars: {cpEntries.Count} | Mod jars: {moduleJars.Count} | Nick: {request.Username} | RAM: {safeMaxRam} MB ===");
-        logOutput.Report($"[Launcher] Profil: {effectiveVersionId} | MainClass: {mainClass} | AssetIndex: {assetIndex} | Bibliotek w classpath: {cpEntries.Count}");
+            $"=== Stone Launcher | Wersja: {effectiveVersionId} ({request.LoaderType}) | MainClass: {mainClass} | AssetIndex: {assetIndex} | CP jars: {cpEntries.Count} | Mod jars: {moduleJars.Count} | Jopt: {joptFound} | Nick: {request.Username} | RAM: {safeMaxRam} MB ===");
+        logOutput.Report($"[Launcher] Profil: {effectiveVersionId} | MainClass: {mainClass} | AssetIndex: {assetIndex} | Bibliotek w classpath: {cpEntries.Count} | Mod jars: {moduleJars.Count} | Jopt: {Path.GetFileName(joptFound)}");
 
         using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
 
