@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -20,10 +21,9 @@ public sealed class GameRunnerService
         "bootstraplauncher-",
         "securejarhandler-",
         "jopt-simple-",
+        "joptsimple-",
         "log4j-",
         "slf4j-",
-        "typetools-",
-        "ecj-",
         "asm-",
         "asm-commons-",
         "asm-tree-",
@@ -266,21 +266,41 @@ public sealed class GameRunnerService
     private static List<string> SelectDeduplicatedModuleJars(IEnumerable<string> jars)
     {
         var selected = new List<string>();
+        var claimedModuleKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (string prefix in ModuleJarPrefixes)
         {
+            string moduleKey = NormalizeModuleKey(prefix);
+            if (claimedModuleKeys.Contains(moduleKey))
+                continue;
+
             string? chosen = jars
                 .Where(jar => Path.GetFileName(jar).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(jar => jar, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(jar => ExtractVersionScore(Path.GetFileName(jar), prefix))
+                .ThenByDescending(jar => File.GetLastWriteTimeUtc(jar))
                 .FirstOrDefault();
 
             if (!string.IsNullOrWhiteSpace(chosen) && !selected.Contains(chosen, StringComparer.OrdinalIgnoreCase))
             {
                 selected.Add(chosen);
+                claimedModuleKeys.Add(moduleKey);
             }
         }
 
         return selected;
+    }
+
+    private static string NormalizeModuleKey(string prefix) =>
+        Regex.Replace(prefix.TrimEnd('-'), @"[^a-zA-Z0-9]", string.Empty).ToLowerInvariant();
+
+    private static Version ExtractVersionScore(string fileName, string prefix)
+    {
+        string rest = fileName.Length > prefix.Length ? fileName[prefix.Length..] : string.Empty;
+        Match m = Regex.Match(rest, @"^\d+(?:\.\d+)*");
+        if (m.Success && Version.TryParse(m.Value, out Version? v))
+            return v;
+
+        return new Version(0, 0);
     }
 
     private static string? ResolveVersionJsonPath(string gameDirectory, string versionId, string loaderType)
