@@ -149,6 +149,9 @@ public sealed class GameRunnerService
                                  !(string.IsNullOrWhiteSpace(request.LoaderType) ||
                                    request.LoaderType.Equals("vanilla", StringComparison.OrdinalIgnoreCase));
 
+        bool isForge = effectiveVersionId.Contains("forge", StringComparison.OrdinalIgnoreCase) ||
+                       (request.LoaderType?.Contains("forge", StringComparison.OrdinalIgnoreCase) ?? false);
+
         if (isModdedBootstrap)
         {
             if (moduleJars.Count > 0)
@@ -161,12 +164,16 @@ public sealed class GameRunnerService
             [
                 "--add-opens java.base/java.lang.invoke=ALL-UNNAMED",
                 "--add-opens java.base/java.lang.invoke=cpw.mods.securejarhandler",
+                "--add-opens java.base/java.lang.invoke=cpw.mods.modlauncher",
                 "--add-opens java.base/java.lang=ALL-UNNAMED",
                 "--add-opens java.base/java.lang=cpw.mods.securejarhandler",
+                "--add-opens java.base/java.lang=cpw.mods.modlauncher",
                 "--add-opens java.base/java.lang.reflect=ALL-UNNAMED",
+                "--add-opens java.base/java.lang.reflect=cpw.mods.modlauncher",
                 "--add-opens java.base/java.nio.file=ALL-UNNAMED",
                 "--add-opens java.base/java.nio.file=cpw.mods.securejarhandler",
                 "--add-opens java.base/java.util=ALL-UNNAMED",
+                "--add-opens java.base/java.util=cpw.mods.modlauncher",
                 "--add-exports jdk.naming.dns/com.sun.jndi.dns=ALL-UNNAMED",
                 "--add-exports java.net.http/jdk.internal.net.http=ALL-UNNAMED"
             ];
@@ -191,7 +198,36 @@ public sealed class GameRunnerService
         argsBuilder.Append("--accessToken 0 ");
         argsBuilder.Append("--userType legacy ");
 
-        foreach (string arg in request.GameAndJvmArguments)
+        var extraArgs = request.GameAndJvmArguments ?? Array.Empty<string>();
+        bool hasLaunchTarget = extraArgs.Any(a => a.StartsWith("--launchTarget", StringComparison.OrdinalIgnoreCase));
+        bool hasMcVersion = extraArgs.Any(a => a.StartsWith("--fml.mcVersion", StringComparison.OrdinalIgnoreCase));
+        bool hasForgeVersion = extraArgs.Any(a => a.StartsWith("--fml.forgeVersion", StringComparison.OrdinalIgnoreCase));
+        bool hasForgeGroup = extraArgs.Any(a => a.StartsWith("--fml.forgeGroup", StringComparison.OrdinalIgnoreCase));
+
+        if (isForge)
+        {
+            if (!hasLaunchTarget)
+                argsBuilder.Append("--launchTarget forgeclient ");
+
+            if (!hasMcVersion)
+            {
+                Match mcMatch = Regex.Match(request.VersionId ?? string.Empty, @"\d+\.\d+(?:\.\d+)?");
+                string mcVer = mcMatch.Success ? mcMatch.Value : "1.20.1";
+                argsBuilder.Append($"--fml.mcVersion {mcVer} ");
+            }
+
+            if (!hasForgeVersion)
+            {
+                Match forgeMatch = Regex.Match(effectiveVersionId, @"forge-(.+)$", RegexOptions.IgnoreCase);
+                if (forgeMatch.Success)
+                    argsBuilder.Append($"--fml.forgeVersion {forgeMatch.Groups[1].Value} ");
+            }
+
+            if (!hasForgeGroup)
+                argsBuilder.Append("--fml.forgeGroup net.minecraftforge ");
+        }
+
+        foreach (string arg in extraArgs)
         {
             if (string.IsNullOrWhiteSpace(arg)) continue;
             if (arg.StartsWith("--username", StringComparison.OrdinalIgnoreCase) ||
