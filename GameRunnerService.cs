@@ -297,8 +297,14 @@ public sealed class GameRunnerService
         return selected;
     }
 
-    private static bool IsStableRelease(string fileName) =>
-        !Regex.IsMatch(fileName, @"-(alpha|beta|rc|snapshot)\b", RegexOptions.IgnoreCase);
+    private static bool IsStableRelease(string fileName)
+    {
+        string lower = fileName.ToLowerInvariant();
+        return !lower.Contains("-alpha") &&
+               !lower.Contains("-beta") &&
+               !lower.Contains("-rc") &&
+               !lower.Contains("-snapshot");
+    }
 
     private static Version ExtractVersionScore(string fileName, string prefix)
     {
@@ -510,4 +516,17 @@ public sealed class GameRunnerService
         try
         {
             await writer.WriteLineAsync(line);
-    
+        }
+        catch
+        {
+        }
+        finally
+        {
+            _logFileLock.Release();
+        }
+    }
+
+    private Task WriteLineSafeAsync(StreamWriter writer, string line) =>
+        WriteLineLockedAsync(writer, line);
+}
+}
