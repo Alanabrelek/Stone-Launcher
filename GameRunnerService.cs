@@ -163,9 +163,12 @@ public sealed class GameRunnerService
             string[] jvmModuleArgs =
             [
                 "--add-opens java.base/java.lang.invoke=ALL-UNNAMED",
+                "--add-opens java.base/java.lang.invoke=cpw.mods.securejarhandler",
                 "--add-opens java.base/java.lang=ALL-UNNAMED",
+                "--add-opens java.base/java.lang=cpw.mods.securejarhandler",
                 "--add-opens java.base/java.lang.reflect=ALL-UNNAMED",
                 "--add-opens java.base/java.nio.file=ALL-UNNAMED",
+                "--add-opens java.base/java.nio.file=cpw.mods.securejarhandler",
                 "--add-opens java.base/java.util=ALL-UNNAMED",
                 "--add-exports jdk.naming.dns/com.sun.jndi.dns=ALL-UNNAMED",
                 "--add-exports java.net.http/jdk.internal.net.http=ALL-UNNAMED"
