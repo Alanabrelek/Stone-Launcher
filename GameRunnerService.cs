@@ -533,25 +533,3 @@ public sealed class GameRunnerService
         await WriteLineLockedAsync(writer, line);
     }
 }
-```[cite: 10]
-
-<Steps>
-  <Step subtitle="1 min" title="Wklej pełny kod do GameRunnerService.cs">
-    Zastąp zawartość pliku `GameRunnerService.cs` powyższym kodem i zapisz zmianę na GitHubie (klikając **Commit changes**)[cite: 10].
-    *Verification:* W pliku `GameRunnerService.cs` w `ModuleJarPrefixes` widać `"log4j-core-"` oraz `"log4j-api-"`, a w zakładce **Actions** rusza nowy build.
-  </Step>
-  <Step subtitle="2 min" title="Poczekaj na build i pobierz nowy StoneLauncher.exe">
-    Poczekaj aż zakończy się przebieg w GitHub Actions, pobierz nowy plik `StoneLauncher.exe` i wypakuj go do znanego folderu lub na Pulpit.
-    *Verification:* Build kończy się sukcesem, a nowy `StoneLauncher.exe` jest gotowy do uruchomienia.
-  </Step>
-  <Step subtitle="2 min" title="Uruchom profil 1.20.1-forge-47.4.29 i sprawdź log">
-    Odpal nowy `StoneLauncher.exe`, wybierz `1.20.1-forge-47.4.29`, kliknij **GRAJ** i sprawdź logi[cite: 6, 10].
-    *Verification:* Znika `Module org.apache.logging.log4j.core not found` i uruchamianie Forge przechodzi dalej[cite: 10].
-  </Step>
-</Steps>
-
-<ElicitationsGroup message="Jak poszło po wklejeniu pełnego pliku?">
-  <Elicitation label="Błąd log4j.core zniknął, jest kolejny moduł" query="Wkleiłem pełny kod, błąd log4j.core zniknął, ale pojawił się kolejny brakujący moduł."/>
-  <Elicitation label="Forge ruszył dalej bez FindException" query="Po wklejeniu pełnego kodu błąd Module org.apache.logging.log4j.core not found zniknął i ładowanie idzie dalej."/>
-  <Elicitation label="Wrzucę świeży log po uruchomieniu" query="Zaraz wrzucę nowy log uruchomienia po wklejeniu pełnego kodu GameRunnerService.cs."/>
-</ElicitationsGroup>
