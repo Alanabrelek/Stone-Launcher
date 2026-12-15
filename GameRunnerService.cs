@@ -526,7 +526,7 @@ public sealed class GameRunnerService
         }
     }
 
-    private Task WriteLineSafeAsync(StreamWriter writer, string line) =>
-        WriteLineLockedAsync(writer, line);
-}
+private async Task WriteLineSafeAsync(StreamWriter writer, string line)
+{
+    await WriteLineLockedAsync(writer, line);
 }
