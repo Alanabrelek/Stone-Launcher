@@ -116,10 +116,6 @@ public sealed class GameRunnerService
 
         if (!usedFallbackAllLibraries && Directory.Exists(librariesDir))
         {
-            var existingFileNames = new HashSet<string>(
-                candidateModuleJars.Select(Path.GetFileName).Where(n => n is not null)!,
-                StringComparer.OrdinalIgnoreCase);
-
             foreach (string jar in Directory.EnumerateFiles(librariesDir, "*.jar", SearchOption.AllDirectories))
             {
                 string fileName = Path.GetFileName(jar);
@@ -129,11 +125,7 @@ public sealed class GameRunnerService
                 if (!matchesModulePrefix)
                     continue;
 
-                bool prefixAlreadyInProfile = ModuleJarPrefixes.Any(p =>
-                    fileName.StartsWith(p, StringComparison.OrdinalIgnoreCase) &&
-                    existingFileNames.Any(existing => existing.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
-
-                if (!prefixAlreadyInProfile)
+                if (!candidateModuleJars.Contains(jar, StringComparer.OrdinalIgnoreCase))
                 {
                     candidateModuleJars.Add(jar);
                 }
@@ -142,7 +134,12 @@ public sealed class GameRunnerService
 
         var moduleJars = SelectDeduplicatedModuleJars(candidateModuleJars);
 
-        string classpathValue = string.Join(";", cpEntries);
+        var moduleJarSet = new HashSet<string>(moduleJars, StringComparer.OrdinalIgnoreCase);
+        var filteredCpEntries = cpEntries
+            .Where(jar => !moduleJarSet.Contains(jar))
+            .ToList();
+
+        string classpathValue = string.Join(";", filteredCpEntries);
 
         var argsBuilder = new StringBuilder();
         argsBuilder.Append($"-Xms{minRam}M -Xmx{safeMaxRam}M ");
@@ -237,8 +234,8 @@ public sealed class GameRunnerService
 
         await WriteLineLockedAsync(
             logWriter,
-            $"=== Stone Launcher | Wersja: {effectiveVersionId} ({request.LoaderType}) | MainClass: {mainClass} | AssetIndex: {assetIndex} | CP jars: {cpEntries.Count} | Mod jars: {moduleJars.Count} | Jopt: {joptFound} | Nick: {request.Username} | RAM: {safeMaxRam} MB ===");
-        logOutput.Report($"[Launcher] Profil: {effectiveVersionId} | MainClass: {mainClass} | AssetIndex: {assetIndex} | Bibliotek w classpath: {cpEntries.Count} | Mod jars: {moduleJars.Count} | Jopt: {Path.GetFileName(joptFound)}");
+            $"=== Stone Launcher | Wersja: {effectiveVersionId} ({request.LoaderType}) | MainClass: {mainClass} | AssetIndex: {assetIndex} | CP jars: {filteredCpEntries.Count} | Mod jars: {moduleJars.Count} | Jopt: {joptFound} | Nick: {request.Username} | RAM: {safeMaxRam} MB ===");
+        logOutput.Report($"[Launcher] Profil: {effectiveVersionId} | MainClass: {mainClass} | AssetIndex: {assetIndex} | Bibliotek w classpath: {filteredCpEntries.Count} | Mod jars: {moduleJars.Count} | Jopt: {Path.GetFileName(joptFound)}");
 
         using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
 
@@ -283,9 +280,13 @@ public sealed class GameRunnerService
     private static List<string> SelectDeduplicatedModuleJars(IEnumerable<string> jars)
     {
         var selected = new List<string>();
+        var usedPrefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (string prefix in ModuleJarPrefixes)
         {
+            if (!usedPrefixes.Add(prefix))
+                continue;
+
             string? chosen = jars
                 .Where(jar => Path.GetFileName(jar).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(jar => IsStableRelease(Path.GetFileName(jar)))
