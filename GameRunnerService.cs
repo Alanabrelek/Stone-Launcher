@@ -530,3 +530,4 @@ private async Task WriteLineSafeAsync(StreamWriter writer, string line)
 {
     await WriteLineLockedAsync(writer, line);
 }
+}
