@@ -21,9 +21,6 @@ public sealed class GameRunnerService
         "bootstraplauncher-",
         "securejarhandler-",
         "jopt-simple-",
-        "joptsimple-",
-        "log4j-",
-        "slf4j-",
         "asm-",
         "asm-commons-",
         "asm-tree-",
@@ -93,8 +90,10 @@ public sealed class GameRunnerService
         }
 
         string librariesDir = Path.Combine(request.GameDirectory, "libraries");
+        bool usedFallbackAllLibraries = false;
         if (cpEntries.Count == 0 && Directory.Exists(librariesDir))
         {
+            usedFallbackAllLibraries = true;
             foreach (string jar in Directory.EnumerateFiles(librariesDir, "*.jar", SearchOption.AllDirectories))
             {
                 cpEntries.Add(jar);
@@ -111,21 +110,31 @@ public sealed class GameRunnerService
             cpEntries.Add(clientJarCandidate);
         }
 
-        var candidateModuleJars = new List<string>();
-        var seenModuleJarPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var candidateModuleJars = new List<string>(cpEntries);
 
-        foreach (string jar in cpEntries)
+        if (!usedFallbackAllLibraries && Directory.Exists(librariesDir))
         {
-            if (seenModuleJarPaths.Add(jar))
-                candidateModuleJars.Add(jar);
-        }
+            var existingFileNames = new HashSet<string>(
+                candidateModuleJars.Select(Path.GetFileName).Where(n => n is not null)!,
+                StringComparer.OrdinalIgnoreCase);
 
-        if (Directory.Exists(librariesDir))
-        {
             foreach (string jar in Directory.EnumerateFiles(librariesDir, "*.jar", SearchOption.AllDirectories))
             {
-                if (seenModuleJarPaths.Add(jar))
+                string fileName = Path.GetFileName(jar);
+                bool matchesModulePrefix = ModuleJarPrefixes.Any(p =>
+                    fileName.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+
+                if (!matchesModulePrefix)
+                    continue;
+
+                bool prefixAlreadyInProfile = ModuleJarPrefixes.Any(p =>
+                    fileName.StartsWith(p, StringComparison.OrdinalIgnoreCase) &&
+                    existingFileNames.Any(existing => existing.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
+
+                if (!prefixAlreadyInProfile)
+                {
                     candidateModuleJars.Add(jar);
+                }
             }
         }
 
@@ -269,32 +278,27 @@ public sealed class GameRunnerService
     private static List<string> SelectDeduplicatedModuleJars(IEnumerable<string> jars)
     {
         var selected = new List<string>();
-        var claimedModuleKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (string prefix in ModuleJarPrefixes)
         {
-            string moduleKey = NormalizeModuleKey(prefix);
-            if (claimedModuleKeys.Contains(moduleKey))
-                continue;
-
             string? chosen = jars
                 .Where(jar => Path.GetFileName(jar).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(jar => ExtractVersionScore(Path.GetFileName(jar), prefix))
+                .OrderByDescending(jar => IsStableRelease(Path.GetFileName(jar)))
+                .ThenByDescending(jar => ExtractVersionScore(Path.GetFileName(jar), prefix))
                 .ThenByDescending(jar => File.GetLastWriteTimeUtc(jar))
                 .FirstOrDefault();
 
             if (!string.IsNullOrWhiteSpace(chosen) && !selected.Contains(chosen, StringComparer.OrdinalIgnoreCase))
             {
                 selected.Add(chosen);
-                claimedModuleKeys.Add(moduleKey);
             }
         }
 
         return selected;
     }
 
-    private static string NormalizeModuleKey(string prefix) =>
-        Regex.Replace(prefix.TrimEnd('-'), @"[^a-zA-Z0-9]", string.Empty).ToLowerInvariant();
+    private static bool IsStableRelease(string fileName) =>
+        !Regex.IsMatch(fileName, @"-(alpha|beta|rc|snapshot)\b", RegexOptions.IgnoreCase);
 
     private static Version ExtractVersionScore(string fileName, string prefix)
     {
@@ -506,16 +510,4 @@ public sealed class GameRunnerService
         try
         {
             await writer.WriteLineAsync(line);
-        }
-        catch
-        {
-        }
-        finally
-        {
-            _logFileLock.Release();
-        }
-    }
-
-    private Task WriteLineSafeAsync(StreamWriter writer, string line) =>
-        WriteLineLockedAsync(writer, line);
-}
+    
