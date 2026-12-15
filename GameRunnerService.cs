@@ -162,7 +162,13 @@ public sealed class GameRunnerService
             ["${user_properties}"] = "{}",
             ["${library_directory}"] = librariesDir,
             ["${classpath_separator}"] = ";",
-            ["${natives_directory}"] = nativesDir
+            ["${natives_directory}"] = nativesDir,
+            ["${resolution_width}"] = "854",
+            ["${resolution_height}"] = "480",
+            ["${quickPlayPath}"] = string.Empty,
+            ["${quickPlaySingleplayer}"] = string.Empty,
+            ["${quickPlayMultiplayer}"] = string.Empty,
+            ["${quickPlayRealms}"] = string.Empty
         };
 
         var argsBuilder = new StringBuilder();
@@ -212,7 +218,9 @@ public sealed class GameRunnerService
         {
             string expanded = ExpandTokens(rawJvmArg, tokens);
             if (string.IsNullOrWhiteSpace(expanded)) continue;
-            if (expanded.Contains("${classpath}", StringComparison.OrdinalIgnoreCase)) continue;
+            if (expanded.Equals("-cp", StringComparison.OrdinalIgnoreCase) ||
+                expanded.Equals("-classpath", StringComparison.OrdinalIgnoreCase) ||
+                expanded.Contains("${classpath}", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.Contains("-Djava.library.path", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.Contains("-Xmx", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.Contains("-Xms", StringComparison.OrdinalIgnoreCase)) continue;
@@ -237,25 +245,40 @@ public sealed class GameRunnerService
         argsBuilder.Append($"{mainClass} ");
 
         var extraArgs = request.GameAndJvmArguments ?? Array.Empty<string>();
-        var combinedGameArgs = new List<string>();
+        var rawCombinedGameArgs = new List<string>();
 
         foreach (string rawGameArg in jsonGameArgs)
         {
-            string expanded = ExpandTokens(rawGameArg, tokens);
-            if (!string.IsNullOrWhiteSpace(expanded))
-                combinedGameArgs.Add(expanded);
+            rawCombinedGameArgs.Add(ExpandTokens(rawGameArg, tokens));
         }
 
         foreach (string arg in extraArgs)
         {
-            if (string.IsNullOrWhiteSpace(arg)) continue;
             if (arg.Equals(request.Username, StringComparison.Ordinal) ||
                 arg.Equals(request.GameDirectory, StringComparison.Ordinal))
                 continue;
 
             string expanded = ExpandTokens(arg, tokens);
-            if (!combinedGameArgs.Contains(expanded, StringComparer.Ordinal))
-                combinedGameArgs.Add(expanded);
+            if (!rawCombinedGameArgs.Contains(expanded, StringComparer.Ordinal))
+                rawCombinedGameArgs.Add(expanded);
+        }
+
+        var combinedGameArgs = new List<string>();
+        for (int i = 0; i < rawCombinedGameArgs.Count; i++)
+        {
+            string current = rawCombinedGameArgs[i];
+            if (current.StartsWith("--quickPlay", StringComparison.OrdinalIgnoreCase) &&
+                i + 1 < rawCombinedGameArgs.Count &&
+                string.IsNullOrWhiteSpace(rawCombinedGameArgs[i + 1]))
+            {
+                i++;
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(current))
+            {
+                combinedGameArgs.Add(current);
+            }
         }
 
         bool hasUsername = combinedGameArgs.Any(a => a.Equals("--username", StringComparison.OrdinalIgnoreCase));
