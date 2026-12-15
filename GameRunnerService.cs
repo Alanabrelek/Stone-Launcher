@@ -23,6 +23,8 @@ public sealed class GameRunnerService
         "jopt-simple-",
         "log4j-core-",
         "log4j-api-",
+        "log4j-slf4j2-impl-",
+        "slf4j-api-",
         "asm-",
         "asm-commons-",
         "asm-tree-",
