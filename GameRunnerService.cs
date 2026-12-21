@@ -51,8 +51,9 @@ public sealed class GameRunnerService
 
         LauncherConfig.ValidateJavaExecutable(request.JavaExePath);
 
-        Directory.CreateDirectory(request.GameDirectory);
-        string logsDir = Path.Combine(request.GameDirectory, "logs");
+        string gameDirectory = NormalizePathSafe(request.GameDirectory);
+        Directory.CreateDirectory(gameDirectory);
+        string logsDir = Path.Combine(gameDirectory, "logs");
         Directory.CreateDirectory(logsDir);
 
         string sessionLogPath = Path.Combine(
@@ -63,7 +64,7 @@ public sealed class GameRunnerService
         int minRam = Math.Min(safeMaxRam, 1024);
 
         string? versionJsonPath = ResolveVersionJsonPath(
-            request.GameDirectory,
+            gameDirectory,
             request.VersionId,
             request.LoaderType);
 
@@ -80,7 +81,7 @@ public sealed class GameRunnerService
         if (versionJsonPath is not null)
         {
             (string? resolvedMainClass, string? resolvedAssetIndex) = CollectFromVersionJson(
-                request.GameDirectory,
+                gameDirectory,
                 versionJsonPath,
                 collectedClasspath,
                 jsonJvmArgs,
@@ -88,33 +89,33 @@ public sealed class GameRunnerService
                 visited: new HashSet<string>(StringComparer.OrdinalIgnoreCase));
 
             if (!string.IsNullOrWhiteSpace(resolvedMainClass))
-                mainClass = resolvedMainClass;
+                mainClass = resolvedMainClass.Trim();
 
             if (!string.IsNullOrWhiteSpace(resolvedAssetIndex))
-                assetIndex = resolvedAssetIndex;
+                assetIndex = resolvedAssetIndex.Trim();
         }
 
         var cpEntries = new List<string>(collectedClasspath);
 
-        string librariesDir = Path.Combine(request.GameDirectory, "libraries");
+        string librariesDir = Path.Combine(gameDirectory, "libraries");
         bool usedFallbackAllLibraries = false;
         if (cpEntries.Count == 0 && Directory.Exists(librariesDir))
         {
             usedFallbackAllLibraries = true;
             foreach (string jar in Directory.EnumerateFiles(librariesDir, "*.jar", SearchOption.AllDirectories))
             {
-                cpEntries.Add(jar);
+                AddNormalizedJar(cpEntries, jar);
             }
         }
 
         string clientJarCandidate = Path.Combine(
-            request.GameDirectory,
+            gameDirectory,
             "versions",
             effectiveVersionId,
             $"{effectiveVersionId}.jar");
-        if (File.Exists(clientJarCandidate) && !cpEntries.Contains(clientJarCandidate, StringComparer.OrdinalIgnoreCase))
+        if (File.Exists(clientJarCandidate))
         {
-            cpEntries.Add(clientJarCandidate);
+            AddNormalizedJar(cpEntries, clientJarCandidate);
         }
 
         var candidateModuleJars = new List<string>(cpEntries);
@@ -130,28 +131,32 @@ public sealed class GameRunnerService
                 if (!matchesModulePrefix)
                     continue;
 
-                if (!candidateModuleJars.Contains(jar, StringComparer.OrdinalIgnoreCase))
-                {
-                    candidateModuleJars.Add(jar);
-                }
+                AddNormalizedJar(candidateModuleJars, jar);
             }
         }
 
-        var moduleJars = SelectDeduplicatedModuleJars(candidateModuleJars);
+        var moduleJars = SelectDeduplicatedModuleJars(candidateModuleJars)
+            .Select(NormalizePathSafe)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         var moduleJarSet = new HashSet<string>(moduleJars, StringComparer.OrdinalIgnoreCase);
         var filteredCpEntries = SelectDeduplicatedClasspathJars(
-            cpEntries.Where(jar => !moduleJarSet.Contains(jar)));
+                cpEntries.Where(jar => !moduleJarSet.Contains(NormalizePathSafe(jar))))
+            .Select(NormalizePathSafe)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
-        string classpathValue = string.Join(";", filteredCpEntries);
-        string nativesDir = Path.Combine(request.GameDirectory, "natives");
-        string assetsDir = Path.Combine(request.GameDirectory, "assets");
+        string classpathValue = string.Join(Path.PathSeparator.ToString(), filteredCpEntries);
+        string modulePathValue = string.Join(Path.PathSeparator.ToString(), moduleJars);
+        string nativesDir = Path.Combine(gameDirectory, "natives");
+        string assetsDir = Path.Combine(gameDirectory, "assets");
 
         var tokens = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["${auth_player_name}"] = request.Username,
             ["${version_name}"] = effectiveVersionId,
-            ["${game_directory}"] = request.GameDirectory,
+            ["${game_directory}"] = gameDirectory,
             ["${assets_root}"] = assetsDir,
             ["${game_assets}"] = assetsDir,
             ["${assets_index_name}"] = assetIndex,
@@ -161,7 +166,7 @@ public sealed class GameRunnerService
             ["${version_type}"] = "release",
             ["${user_properties}"] = "{}",
             ["${library_directory}"] = librariesDir,
-            ["${classpath_separator}"] = ";",
+            ["${classpath_separator}"] = Path.PathSeparator.ToString(),
             ["${natives_directory}"] = nativesDir,
             ["${resolution_width}"] = "854",
             ["${resolution_height}"] = "480",
@@ -186,7 +191,7 @@ public sealed class GameRunnerService
         {
             if (moduleJars.Count > 0)
             {
-                argsBuilder.Append($"-p \"{string.Join(";", moduleJars)}\" ");
+                argsBuilder.Append($"-p \"{modulePathValue}\" ");
                 argsBuilder.Append("--add-modules ALL-MODULE-PATH ");
             }
 
@@ -216,7 +221,7 @@ public sealed class GameRunnerService
 
         foreach (string rawJvmArg in jsonJvmArgs)
         {
-            string expanded = ExpandTokens(rawJvmArg, tokens);
+            string expanded = ExpandTokens(rawJvmArg, tokens).Trim();
             if (string.IsNullOrWhiteSpace(expanded)) continue;
             if (!OperatingSystem.IsMacOS() &&
                 expanded.Equals("-XstartOnFirstThread", StringComparison.OrdinalIgnoreCase)) continue;
@@ -251,16 +256,17 @@ public sealed class GameRunnerService
 
         foreach (string rawGameArg in jsonGameArgs)
         {
-            rawCombinedGameArgs.Add(ExpandTokens(rawGameArg, tokens));
+            rawCombinedGameArgs.Add(ExpandTokens(rawGameArg, tokens).Trim());
         }
 
         foreach (string arg in extraArgs)
         {
             if (arg.Equals(request.Username, StringComparison.Ordinal) ||
-                arg.Equals(request.GameDirectory, StringComparison.Ordinal))
+                arg.Equals(request.GameDirectory, StringComparison.Ordinal) ||
+                arg.Equals(gameDirectory, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            string expanded = ExpandTokens(arg, tokens);
+            string expanded = ExpandTokens(arg, tokens).Trim();
             if (!rawCombinedGameArgs.Contains(expanded, StringComparer.Ordinal))
                 rawCombinedGameArgs.Add(expanded);
         }
@@ -293,7 +299,7 @@ public sealed class GameRunnerService
 
         if (!hasUsername) { combinedGameArgs.Add("--username"); combinedGameArgs.Add(request.Username); }
         if (!hasVersion) { combinedGameArgs.Add("--version"); combinedGameArgs.Add(effectiveVersionId); }
-        if (!hasGameDir) { combinedGameArgs.Add("--gameDir"); combinedGameArgs.Add(request.GameDirectory); }
+        if (!hasGameDir) { combinedGameArgs.Add("--gameDir"); combinedGameArgs.Add(gameDirectory); }
         if (!hasAssetsDir) { combinedGameArgs.Add("--assetsDir"); combinedGameArgs.Add(assetsDir); }
         if (!hasAssetIndex) { combinedGameArgs.Add("--assetIndex"); combinedGameArgs.Add(assetIndex); }
         if (!hasAccessToken) { combinedGameArgs.Add("--accessToken"); combinedGameArgs.Add("0"); }
@@ -352,7 +358,7 @@ public sealed class GameRunnerService
         {
             FileName = request.JavaExePath,
             Arguments = argsBuilder.ToString().Trim(),
-            WorkingDirectory = request.GameDirectory,
+            WorkingDirectory = gameDirectory,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -369,7 +375,9 @@ public sealed class GameRunnerService
         await using var logWriter = new StreamWriter(logFileStream, Encoding.UTF8) { AutoFlush = true };
 
         var allFmlJars = Directory.Exists(librariesDir)
-            ? Directory.EnumerateFiles(librariesDir, "fmlloader-*.jar", SearchOption.AllDirectories).ToList()
+            ? Directory.EnumerateFiles(librariesDir, "fmlloader-*.jar", SearchOption.AllDirectories)
+                .Select(NormalizePathSafe)
+                .ToList()
             : new List<string>();
 
         string fmlLoaderJar = moduleJars.FirstOrDefault(j =>
@@ -381,7 +389,7 @@ public sealed class GameRunnerService
         await WriteLineLockedAsync(logWriter, $"[Debug] JSON: {versionJsonPath ?? "BRAK"}");
         await WriteLineLockedAsync(logWriter, $"[Debug] fmlloader wybrane: {fmlLoaderJar}");
         await WriteLineLockedAsync(logWriter, $"[Debug] fmlloader na dysku ({allFmlJars.Count}): {string.Join(" | ", allFmlJars)}");
-        await WriteLineLockedAsync(logWriter, $"[Debug] Module path (-p): {string.Join(";", moduleJars)}");
+        await WriteLineLockedAsync(logWriter, $"[Debug] Module path (-p): {modulePathValue}");
         await WriteLineLockedAsync(logWriter, $"[Debug] Full args: {psi.Arguments}");
 
         logOutput.Report($"[Launcher] Profil: {effectiveVersionId} | MainClass: {mainClass} | CP: {filteredCpEntries.Count} | Mod jars: {moduleJars.Count} | fml: {Path.GetFileName(fmlLoaderJar)}");
@@ -426,6 +434,38 @@ public sealed class GameRunnerService
         return process.ExitCode;
     }
 
+    private static void AddNormalizedJar(List<string> target, string jarPath)
+    {
+        string normalized = NormalizePathSafe(jarPath);
+        if (!string.IsNullOrWhiteSpace(normalized) &&
+            File.Exists(normalized) &&
+            !target.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+        {
+            target.Add(normalized);
+        }
+    }
+
+    private static string NormalizePathSafe(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return string.Empty;
+
+        string cleaned = path.Trim()
+            .Replace("\r", string.Empty)
+            .Replace("\n", string.Empty)
+            .Replace('/', Path.DirectorySeparatorChar)
+            .Replace('\\', Path.DirectorySeparatorChar);
+
+        try
+        {
+            return Path.GetFullPath(cleaned);
+        }
+        catch
+        {
+            return cleaned;
+        }
+    }
+
     private static string ExpandTokens(string input, Dictionary<string, string> tokens)
     {
         string result = input;
@@ -440,8 +480,9 @@ public sealed class GameRunnerService
     {
         var byArtifactKey = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (string jar in jars)
+        foreach (string rawJar in jars)
         {
+            string jar = NormalizePathSafe(rawJar);
             if (!File.Exists(jar)) continue;
             string fileName = Path.GetFileName(jar);
             string artifactKey = ExtractArtifactBaseKey(fileName);
@@ -472,6 +513,12 @@ public sealed class GameRunnerService
 
     private static List<string> SelectDeduplicatedModuleJars(IEnumerable<string> jars)
     {
+        var normalizedJars = jars
+            .Select(NormalizePathSafe)
+            .Where(j => !string.IsNullOrWhiteSpace(j) && File.Exists(j))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         var selected = new List<string>();
         var usedPrefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -480,8 +527,8 @@ public sealed class GameRunnerService
             if (!usedPrefixes.Add(prefix))
                 continue;
 
-            string? chosen = jars
-                .Where(jar => File.Exists(jar) && Path.GetFileName(jar).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            string? chosen = normalizedJars
+                .Where(jar => Path.GetFileName(jar).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(jar => IsStableRelease(Path.GetFileName(jar)))
                 .ThenByDescending(jar => ExtractVersionScore(Path.GetFileName(jar), prefix))
                 .ThenByDescending(jar => File.GetLastWriteTimeUtc(jar))
@@ -529,7 +576,7 @@ public sealed class GameRunnerService
 
         if (wantsVanilla)
         {
-            return File.Exists(directPath) ? directPath : null;
+            return File.Exists(directPath) ? NormalizePathSafe(directPath) : null;
         }
 
         bool wantsNeoForge = loaderLower.Contains("neoforge", StringComparison.Ordinal) ||
@@ -558,13 +605,13 @@ public sealed class GameRunnerService
             bool isFabricDir = nameLower.Contains("fabric", StringComparison.Ordinal);
 
             if (isNeoForgeDir)
-                neoForgeCandidates.Add(jsonCandidate);
+                neoForgeCandidates.Add(NormalizePathSafe(jsonCandidate));
             else if (isForgeDir)
-                forgeCandidates.Add(jsonCandidate);
+                forgeCandidates.Add(NormalizePathSafe(jsonCandidate));
             else if (isFabricDir)
-                fabricCandidates.Add(jsonCandidate);
+                fabricCandidates.Add(NormalizePathSafe(jsonCandidate));
             else
-                otherCandidates.Add(jsonCandidate);
+                otherCandidates.Add(NormalizePathSafe(jsonCandidate));
         }
 
         if (wantsNeoForge && neoForgeCandidates.Count > 0)
@@ -577,7 +624,7 @@ public sealed class GameRunnerService
             return fabricCandidates[0];
 
         if (File.Exists(directPath))
-            return directPath;
+            return NormalizePathSafe(directPath);
 
         return neoForgeCandidates.FirstOrDefault()
                ?? forgeCandidates.FirstOrDefault()
@@ -593,7 +640,8 @@ public sealed class GameRunnerService
         List<string> gameArgs,
         HashSet<string> visited)
     {
-        if (!visited.Add(jsonPath) || !File.Exists(jsonPath))
+        string normalizedJsonPath = NormalizePathSafe(jsonPath);
+        if (!visited.Add(normalizedJsonPath) || !File.Exists(normalizedJsonPath))
             return (null, null);
 
         string? currentMainClass = null;
@@ -601,7 +649,7 @@ public sealed class GameRunnerService
 
         try
         {
-            using FileStream fs = File.OpenRead(jsonPath);
+            using FileStream fs = File.OpenRead(normalizedJsonPath);
             using JsonDocument doc = JsonDocument.Parse(fs);
             JsonElement root = doc.RootElement;
 
@@ -630,7 +678,8 @@ public sealed class GameRunnerService
                         string? relPath = pathEl.GetString();
                         if (!string.IsNullOrWhiteSpace(relPath))
                         {
-                            string fullLibPath = Path.Combine(librariesRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
+                            string fullLibPath = NormalizePathSafe(
+                                Path.Combine(librariesRoot, relPath.Replace('/', Path.DirectorySeparatorChar)));
                             if (File.Exists(fullLibPath))
                                 classpath.Add(fullLibPath);
                         }
@@ -639,8 +688,12 @@ public sealed class GameRunnerService
                     {
                         string? coords = nameEl.GetString();
                         string? mavenJar = TryResolveMavenCoordinateToPath(librariesRoot, coords);
-                        if (!string.IsNullOrWhiteSpace(mavenJar) && File.Exists(mavenJar))
-                            classpath.Add(mavenJar);
+                        if (!string.IsNullOrWhiteSpace(mavenJar))
+                        {
+                            string normalizedMaven = NormalizePathSafe(mavenJar);
+                            if (File.Exists(normalizedMaven))
+                                classpath.Add(normalizedMaven);
+                        }
                     }
                 }
             }
@@ -680,9 +733,9 @@ public sealed class GameRunnerService
         {
         }
 
-        string versionFolder = Path.GetDirectoryName(jsonPath) ?? string.Empty;
+        string versionFolder = Path.GetDirectoryName(normalizedJsonPath) ?? string.Empty;
         string folderName = Path.GetFileName(versionFolder);
-        string versionJar = Path.Combine(versionFolder, $"{folderName}.jar");
+        string versionJar = NormalizePathSafe(Path.Combine(versionFolder, $"{folderName}.jar"));
         if (File.Exists(versionJar))
             classpath.Add(versionJar);
 
@@ -695,7 +748,7 @@ public sealed class GameRunnerService
         {
             if (item.ValueKind == JsonValueKind.String)
             {
-                string? s = item.GetString();
+                string? s = item.GetString()?.Trim();
                 if (!string.IsNullOrWhiteSpace(s))
                     targetList.Add(s);
             }
@@ -711,7 +764,7 @@ public sealed class GameRunnerService
 
                 if (valEl.ValueKind == JsonValueKind.String)
                 {
-                    string? s = valEl.GetString();
+                    string? s = valEl.GetString()?.Trim();
                     if (!string.IsNullOrWhiteSpace(s))
                         targetList.Add(s);
                 }
@@ -721,7 +774,7 @@ public sealed class GameRunnerService
                     {
                         if (sub.ValueKind == JsonValueKind.String)
                         {
-                            string? s = sub.GetString();
+                            string? s = sub.GetString()?.Trim();
                             if (!string.IsNullOrWhiteSpace(s))
                                 targetList.Add(s);
                         }
