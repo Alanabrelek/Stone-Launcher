@@ -218,6 +218,8 @@ public sealed class GameRunnerService
         {
             string expanded = ExpandTokens(rawJvmArg, tokens);
             if (string.IsNullOrWhiteSpace(expanded)) continue;
+            if (!OperatingSystem.IsMacOS() &&
+                expanded.Equals("-XstartOnFirstThread", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.Equals("-cp", StringComparison.OrdinalIgnoreCase) ||
                 expanded.Equals("-classpath", StringComparison.OrdinalIgnoreCase) ||
                 expanded.Contains("${classpath}", StringComparison.OrdinalIgnoreCase)) continue;
@@ -700,6 +702,13 @@ public sealed class GameRunnerService
             else if (item.ValueKind == JsonValueKind.Object &&
                      item.TryGetProperty("value", out JsonElement valEl))
             {
+                if (item.TryGetProperty("rules", out JsonElement rulesEl) &&
+                    rulesEl.ValueKind == JsonValueKind.Array &&
+                    !IsRuleAllowedOnCurrentOs(rulesEl))
+                {
+                    continue;
+                }
+
                 if (valEl.ValueKind == JsonValueKind.String)
                 {
                     string? s = valEl.GetString();
@@ -720,6 +729,44 @@ public sealed class GameRunnerService
                 }
             }
         }
+    }
+
+    private static bool IsRuleAllowedOnCurrentOs(JsonElement rulesEl)
+    {
+        bool allowed = false;
+
+        foreach (JsonElement rule in rulesEl.EnumerateArray())
+        {
+            if (rule.ValueKind != JsonValueKind.Object)
+                continue;
+
+            string action = rule.TryGetProperty("action", out JsonElement actEl) && actEl.ValueKind == JsonValueKind.String
+                ? (actEl.GetString() ?? "allow")
+                : "allow";
+
+            bool osMatches = true;
+            if (rule.TryGetProperty("os", out JsonElement osEl) && osEl.ValueKind == JsonValueKind.Object)
+            {
+                if (osEl.TryGetProperty("name", out JsonElement nameEl) && nameEl.ValueKind == JsonValueKind.String)
+                {
+                    string targetOs = (nameEl.GetString() ?? string.Empty).ToLowerInvariant();
+                    osMatches = targetOs switch
+                    {
+                        "windows" => OperatingSystem.IsWindows(),
+                        "osx" or "macos" => OperatingSystem.IsMacOS(),
+                        "linux" => OperatingSystem.IsLinux(),
+                        _ => false
+                    };
+                }
+            }
+
+            if (osMatches)
+            {
+                allowed = string.Equals(action, "allow", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        return allowed;
     }
 
     private static string? TryResolveMavenCoordinateToPath(string librariesRoot, string? coordinate)
