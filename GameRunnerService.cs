@@ -28,7 +28,12 @@ public sealed class GameRunnerService
         "javafmllanguage-",
         "mclanguage-",
         "accessors-",
-        "unsafe-"
+        "unsafe-",
+        "asm-tree-",
+        "asm-commons-",
+        "asm-util-",
+        "asm-analysis-",
+        "asm-"
     ];
 
     public async Task<int> RunAsync(
