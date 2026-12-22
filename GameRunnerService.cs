@@ -182,7 +182,7 @@ public sealed class GameRunnerService
             if (moduleJars.Count > 0)
             {
                 argsBuilder.Append($"-p \"{modulePathValue}\" ");
-                argsBuilder.Append("--add-modules cpw.mods.bootstraplauncher,cpw.mods.securejarhandler,cpw.mods.modlauncher,net.minecraftforge.fmlloader ");
+                argsBuilder.Append("--add-modules cpw.mods.bootstraplauncher,cpw.mods.securejarhandler,cpw.mods.modlauncher ");
             }
 
             string[] jvmModuleArgs =
@@ -379,6 +379,7 @@ public sealed class GameRunnerService
         await WriteLineLockedAsync(logWriter, $"[Debug] JSON: {versionJsonPath ?? "BRAK"}");
         await WriteLineLockedAsync(logWriter, $"[Debug] fmlloader wybrane: {fmlLoaderJar}");
         await WriteLineLockedAsync(logWriter, $"[Debug] fmlloader na dysku ({allFmlJars.Count}): {string.Join(" | ", allFmlJars)}");
+        await WriteLineLockedAsync(logWriter, $"[Debug] Module jars ({moduleJars.Count}): {string.Join(" | ", moduleJars.Select(Path.GetFileName))}");
         await WriteLineLockedAsync(logWriter, $"[Debug] Module path (-p): {modulePathValue}");
         await WriteLineLockedAsync(logWriter, $"[Debug] Full args: {psi.Arguments}");
 
