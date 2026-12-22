@@ -20,16 +20,6 @@ public sealed class GameRunnerService
     [
         "bootstraplauncher-",
         "securejarhandler-",
-        "jopt-simple-",
-        "log4j-core-",
-        "log4j-api-",
-        "log4j-slf4j2-impl-",
-        "slf4j-api-",
-        "asm-",
-        "asm-commons-",
-        "asm-tree-",
-        "asm-util-",
-        "asm-analysis-",
         "modlauncher-",
         "mergetool-",
         "jarjar-",
@@ -192,7 +182,7 @@ public sealed class GameRunnerService
             if (moduleJars.Count > 0)
             {
                 argsBuilder.Append($"-p \"{modulePathValue}\" ");
-                argsBuilder.Append("--add-modules ALL-MODULE-PATH ");
+                argsBuilder.Append("--add-modules cpw.mods.bootstraplauncher,cpw.mods.securejarhandler,cpw.mods.modlauncher,net.minecraftforge.fmlloader ");
             }
 
             string[] jvmModuleArgs =
