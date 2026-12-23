@@ -33,7 +33,10 @@ public sealed class GameRunnerService
         "asm-commons-",
         "asm-util-",
         "asm-analysis-",
-        "asm-"
+        "asm-",
+        "log4j-core-",
+        "log4j-api-",
+        "slf4j-api-"
     ];
 
     public async Task<int> RunAsync(
