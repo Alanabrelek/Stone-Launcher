@@ -228,6 +228,8 @@ public sealed class GameRunnerService
                 expanded.Equals("-classpath", StringComparison.OrdinalIgnoreCase) ||
                 expanded.Contains("${classpath}", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.Contains("-Djava.library.path", StringComparison.OrdinalIgnoreCase)) continue;
+            if (expanded.StartsWith("-DignoreList", StringComparison.OrdinalIgnoreCase) ||
+                expanded.StartsWith("-DlegacyClassPath", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.Contains("-Xmx", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.Contains("-Xms", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.StartsWith("-p ", StringComparison.OrdinalIgnoreCase)) continue;
