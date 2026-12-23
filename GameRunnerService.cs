@@ -136,7 +136,7 @@ public sealed class GameRunnerService
 
         var moduleJars = SelectDeduplicatedModuleJars(candidateModuleJars)
             .Select(NormalizePathSafe)
-            .Where(j => !string.IsNullOrWhiteSpace(j) && File.Exists(j))
+            .Where(j => !string.IsNullOrWhiteSpace(j) && File.Exists(j) && new FileInfo(j).Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -144,7 +144,7 @@ public sealed class GameRunnerService
         var filteredCpEntries = SelectDeduplicatedClasspathJars(
                 cpEntries.Where(jar => !moduleJarSet.Contains(NormalizePathSafe(jar))))
             .Select(NormalizePathSafe)
-            .Where(j => !string.IsNullOrWhiteSpace(j) && File.Exists(j))
+            .Where(j => !string.IsNullOrWhiteSpace(j) && File.Exists(j) && new FileInfo(j).Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -198,7 +198,7 @@ public sealed class GameRunnerService
                 jvmArgTokens.Add("-p");
                 jvmArgTokens.Add(modulePathValue);
                 jvmArgTokens.Add("--add-modules");
-                jvmArgTokens.Add("cpw.mods.bootstraplauncher,cpw.mods.securejarhandler,cpw.mods.modlauncher");
+                jvmArgTokens.Add("cpw.mods.bootstraplauncher,cpw.mods.securejarhandler,cpw.mods.modlauncher,net.minecraftforge.fmlloader");
             }
 
             string[] jvmModuleArgs =
