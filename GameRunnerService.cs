@@ -136,6 +136,7 @@ public sealed class GameRunnerService
 
         var moduleJars = SelectDeduplicatedModuleJars(candidateModuleJars)
             .Select(NormalizePathSafe)
+            .Where(j => !string.IsNullOrWhiteSpace(j) && File.Exists(j))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -143,6 +144,7 @@ public sealed class GameRunnerService
         var filteredCpEntries = SelectDeduplicatedClasspathJars(
                 cpEntries.Where(jar => !moduleJarSet.Contains(NormalizePathSafe(jar))))
             .Select(NormalizePathSafe)
+            .Where(j => !string.IsNullOrWhiteSpace(j) && File.Exists(j))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -222,17 +224,21 @@ public sealed class GameRunnerService
         {
             string expanded = ExpandTokens(rawJvmArg, tokens).Trim();
             if (string.IsNullOrWhiteSpace(expanded)) continue;
+            if (expanded.Equals("ALL-MODULE-PATH", StringComparison.OrdinalIgnoreCase)) continue;
             if (!OperatingSystem.IsMacOS() &&
                 expanded.Equals("-XstartOnFirstThread", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.Equals("-cp", StringComparison.OrdinalIgnoreCase) ||
                 expanded.Equals("-classpath", StringComparison.OrdinalIgnoreCase) ||
+                expanded.Equals("--class-path", StringComparison.OrdinalIgnoreCase) ||
                 expanded.Contains("${classpath}", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.Contains("-Djava.library.path", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.StartsWith("-DignoreList", StringComparison.OrdinalIgnoreCase) ||
                 expanded.StartsWith("-DlegacyClassPath", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.Contains("-Xmx", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.Contains("-Xms", StringComparison.OrdinalIgnoreCase)) continue;
-            if (expanded.StartsWith("-p ", StringComparison.OrdinalIgnoreCase)) continue;
+            if (expanded.StartsWith("-p ", StringComparison.OrdinalIgnoreCase) ||
+                expanded.Equals("-p", StringComparison.OrdinalIgnoreCase) ||
+                expanded.StartsWith("--module-path", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.StartsWith("--add-modules", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.StartsWith("--add-opens", StringComparison.OrdinalIgnoreCase)) continue;
             if (expanded.StartsWith("--add-exports", StringComparison.OrdinalIgnoreCase)) continue;
