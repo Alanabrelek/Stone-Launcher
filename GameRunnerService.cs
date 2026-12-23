@@ -177,9 +177,12 @@ public sealed class GameRunnerService
             ["${quickPlayRealms}"] = string.Empty
         };
 
-        var argsBuilder = new StringBuilder();
-        argsBuilder.Append($"-Xms{minRam}M -Xmx{safeMaxRam}M ");
-        argsBuilder.Append($"-Djava.library.path=\"{nativesDir}\" ");
+        var jvmArgTokens = new List<string>
+        {
+            $"-Xms{minRam}M",
+            $"-Xmx{safeMaxRam}M",
+            $"-Djava.library.path={nativesDir}"
+        };
 
         bool isModdedBootstrap = mainClass.Contains("bootstraplauncher", StringComparison.OrdinalIgnoreCase) ||
                                  !(string.IsNullOrWhiteSpace(request.LoaderType) ||
@@ -192,71 +195,112 @@ public sealed class GameRunnerService
         {
             if (moduleJars.Count > 0)
             {
-                argsBuilder.Append($"-p \"{modulePathValue}\" ");
-                argsBuilder.Append("--add-modules cpw.mods.bootstraplauncher,cpw.mods.securejarhandler,cpw.mods.modlauncher ");
+                jvmArgTokens.Add("-p");
+                jvmArgTokens.Add(modulePathValue);
+                jvmArgTokens.Add("--add-modules");
+                jvmArgTokens.Add("cpw.mods.bootstraplauncher,cpw.mods.securejarhandler,cpw.mods.modlauncher");
             }
 
             string[] jvmModuleArgs =
             [
-                "--add-opens java.base/java.lang.invoke=ALL-UNNAMED",
-                "--add-opens java.base/java.lang.invoke=cpw.mods.securejarhandler",
-                "--add-opens java.base/java.lang.invoke=cpw.mods.modlauncher",
-                "--add-opens java.base/java.lang=ALL-UNNAMED",
-                "--add-opens java.base/java.lang=cpw.mods.securejarhandler",
-                "--add-opens java.base/java.lang=cpw.mods.modlauncher",
-                "--add-opens java.base/java.lang.reflect=ALL-UNNAMED",
-                "--add-opens java.base/java.lang.reflect=cpw.mods.modlauncher",
-                "--add-opens java.base/java.nio.file=ALL-UNNAMED",
-                "--add-opens java.base/java.nio.file=cpw.mods.securejarhandler",
-                "--add-opens java.base/java.util=ALL-UNNAMED",
-                "--add-opens java.base/java.util=cpw.mods.modlauncher",
-                "--add-exports jdk.naming.dns/com.sun.jndi.dns=ALL-UNNAMED",
-                "--add-exports java.net.http/jdk.internal.net.http=ALL-UNNAMED"
+                "--add-opens", "java.base/java.lang.invoke=ALL-UNNAMED",
+                "--add-opens", "java.base/java.lang.invoke=cpw.mods.securejarhandler",
+                "--add-opens", "java.base/java.lang.invoke=cpw.mods.modlauncher",
+                "--add-opens", "java.base/java.lang=ALL-UNNAMED",
+                "--add-opens", "java.base/java.lang=cpw.mods.securejarhandler",
+                "--add-opens", "java.base/java.lang=cpw.mods.modlauncher",
+                "--add-opens", "java.base/java.lang.reflect=ALL-UNNAMED",
+                "--add-opens", "java.base/java.lang.reflect=cpw.mods.modlauncher",
+                "--add-opens", "java.base/java.nio.file=ALL-UNNAMED",
+                "--add-opens", "java.base/java.nio.file=cpw.mods.securejarhandler",
+                "--add-opens", "java.base/java.util=ALL-UNNAMED",
+                "--add-opens", "java.base/java.util=cpw.mods.modlauncher",
+                "--add-exports", "jdk.naming.dns/com.sun.jndi.dns=ALL-UNNAMED",
+                "--add-exports", "java.net.http/jdk.internal.net.http=ALL-UNNAMED"
             ];
 
-            foreach (string jvmArg in jvmModuleArgs)
+            for (int i = 0; i + 1 < jvmModuleArgs.Length; i += 2)
             {
-                argsBuilder.Append($"{jvmArg} ");
+                AddFlagValuePairIfMissing(jvmArgTokens, jvmModuleArgs[i], jvmModuleArgs[i + 1]);
             }
         }
 
+        var expandedJsonJvmTokens = new List<string>();
         foreach (string rawJvmArg in jsonJvmArgs)
         {
             string expanded = ExpandTokens(rawJvmArg, tokens).Trim();
             if (string.IsNullOrWhiteSpace(expanded)) continue;
-            if (expanded.Equals("ALL-MODULE-PATH", StringComparison.OrdinalIgnoreCase)) continue;
-            if (!OperatingSystem.IsMacOS() &&
-                expanded.Equals("-XstartOnFirstThread", StringComparison.OrdinalIgnoreCase)) continue;
-            if (expanded.Equals("-cp", StringComparison.OrdinalIgnoreCase) ||
-                expanded.Equals("-classpath", StringComparison.OrdinalIgnoreCase) ||
-                expanded.Equals("--class-path", StringComparison.OrdinalIgnoreCase) ||
-                expanded.Contains("${classpath}", StringComparison.OrdinalIgnoreCase)) continue;
-            if (expanded.Contains("-Djava.library.path", StringComparison.OrdinalIgnoreCase)) continue;
-            if (expanded.StartsWith("-DignoreList", StringComparison.OrdinalIgnoreCase) ||
-                expanded.StartsWith("-DlegacyClassPath", StringComparison.OrdinalIgnoreCase)) continue;
-            if (expanded.Contains("-Xmx", StringComparison.OrdinalIgnoreCase)) continue;
-            if (expanded.Contains("-Xms", StringComparison.OrdinalIgnoreCase)) continue;
-            if (expanded.StartsWith("-p ", StringComparison.OrdinalIgnoreCase) ||
-                expanded.Equals("-p", StringComparison.OrdinalIgnoreCase) ||
-                expanded.StartsWith("--module-path", StringComparison.OrdinalIgnoreCase)) continue;
-            if (expanded.StartsWith("--add-modules", StringComparison.OrdinalIgnoreCase)) continue;
-            if (expanded.StartsWith("--add-opens", StringComparison.OrdinalIgnoreCase)) continue;
-            if (expanded.StartsWith("--add-exports", StringComparison.OrdinalIgnoreCase)) continue;
+            expandedJsonJvmTokens.AddRange(SplitArgumentRespectingQuotes(expanded));
+        }
 
-            if (!argsBuilder.ToString().Contains(expanded, StringComparison.Ordinal))
+        for (int i = 0; i < expandedJsonJvmTokens.Count; i++)
+        {
+            string current = expandedJsonJvmTokens[i].Trim();
+            if (string.IsNullOrWhiteSpace(current)) continue;
+            if (current.Equals("ALL-MODULE-PATH", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!OperatingSystem.IsMacOS() &&
+                current.Equals("-XstartOnFirstThread", StringComparison.OrdinalIgnoreCase)) continue;
+            if (current.Equals("-cp", StringComparison.OrdinalIgnoreCase) ||
+                current.Equals("-classpath", StringComparison.OrdinalIgnoreCase) ||
+                current.Equals("--class-path", StringComparison.OrdinalIgnoreCase) ||
+                current.Contains("${classpath}", StringComparison.OrdinalIgnoreCase))
             {
-                argsBuilder.Append(expanded.Contains(' ') && !expanded.StartsWith("-D") && !expanded.StartsWith("--")
-                    ? $"\"{expanded}\" "
-                    : $"{expanded} ");
+                if (i + 1 < expandedJsonJvmTokens.Count &&
+                    !expandedJsonJvmTokens[i + 1].StartsWith('-'))
+                {
+                    i++;
+                }
+                continue;
             }
+            if (current.StartsWith("-Djava.library.path", StringComparison.OrdinalIgnoreCase)) continue;
+            if (current.StartsWith("-DignoreList", StringComparison.OrdinalIgnoreCase) ||
+                current.StartsWith("-DlegacyClassPath", StringComparison.OrdinalIgnoreCase)) continue;
+            if (current.StartsWith("-Xmx", StringComparison.OrdinalIgnoreCase) ||
+                current.StartsWith("-Xms", StringComparison.OrdinalIgnoreCase)) continue;
+
+            if (current.Equals("-p", StringComparison.OrdinalIgnoreCase) ||
+                current.Equals("--module-path", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 < expandedJsonJvmTokens.Count &&
+                    !expandedJsonJvmTokens[i + 1].StartsWith('-'))
+                {
+                    i++;
+                }
+                continue;
+            }
+            if (current.StartsWith("-p=", StringComparison.OrdinalIgnoreCase) ||
+                current.StartsWith("--module-path=", StringComparison.OrdinalIgnoreCase)) continue;
+
+            if (current.Equals("--add-modules", StringComparison.OrdinalIgnoreCase) ||
+                current.Equals("--add-opens", StringComparison.OrdinalIgnoreCase) ||
+                current.Equals("--add-exports", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 < expandedJsonJvmTokens.Count)
+                {
+                    AddFlagValuePairIfMissing(jvmArgTokens, current, expandedJsonJvmTokens[i + 1].Trim());
+                    i++;
+                }
+                continue;
+            }
+
+            if (!jvmArgTokens.Contains(current, StringComparer.Ordinal))
+            {
+                jvmArgTokens.Add(current);
+            }
+        }
+
+        var argsBuilder = new StringBuilder();
+        foreach (string tok in jvmArgTokens)
+        {
+            argsBuilder.Append(FormatCommandLineToken(tok)).Append(' ');
         }
 
         if (!string.IsNullOrWhiteSpace(classpathValue))
         {
-            argsBuilder.Append($"-cp \"{classpathValue}\" ");
+            argsBuilder.Append("-cp ").Append(FormatCommandLineToken(classpathValue)).Append(' ');
         }
 
-        argsBuilder.Append($"{mainClass} ");
+        argsBuilder.Append(mainClass).Append(' ');
 
         var extraArgs = request.GameAndJvmArguments ?? Array.Empty<string>();
         var rawCombinedGameArgs = new List<string>();
@@ -358,7 +402,7 @@ public sealed class GameRunnerService
 
         foreach (string gArg in combinedGameArgs)
         {
-            argsBuilder.Append(gArg.Contains(' ') ? $"\"{gArg}\" " : $"{gArg} ");
+            argsBuilder.Append(FormatCommandLineToken(gArg)).Append(' ');
         }
 
         var psi = new ProcessStartInfo
@@ -393,6 +437,7 @@ public sealed class GameRunnerService
         await WriteLineLockedAsync(
             logWriter,
             $"=== Stone Launcher | Wersja: {effectiveVersionId} ({request.LoaderType}) | MainClass: {mainClass} | AssetIndex: {assetIndex} | CP jars: {filteredCpEntries.Count} | Mod jars: {moduleJars.Count} | Nick: {request.Username} | RAM: {safeMaxRam} MB ===");
+        await WriteLineLockedAsync(logWriter, $"[Debug] Launcher EXE: {Environment.ProcessPath ?? "NIEZNANY"}");
         await WriteLineLockedAsync(logWriter, $"[Debug] JSON: {versionJsonPath ?? "BRAK"}");
         await WriteLineLockedAsync(logWriter, $"[Debug] fmlloader wybrane: {fmlLoaderJar}");
         await WriteLineLockedAsync(logWriter, $"[Debug] fmlloader na dysku ({allFmlJars.Count}): {string.Join(" | ", allFmlJars)}");
@@ -440,6 +485,69 @@ public sealed class GameRunnerService
 
         await WriteLineLockedAsync(logWriter, $"=== Zakończono z kodem wyjścia: {process.ExitCode} ===");
         return process.ExitCode;
+    }
+
+    private static void AddFlagValuePairIfMissing(List<string> target, string flag, string value)
+    {
+        if (string.IsNullOrWhiteSpace(flag) || string.IsNullOrWhiteSpace(value))
+            return;
+
+        for (int i = 0; i + 1 < target.Count; i++)
+        {
+            if (string.Equals(target[i], flag, StringComparison.Ordinal) &&
+                string.Equals(target[i + 1], value, StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
+
+        target.Add(flag);
+        target.Add(value);
+    }
+
+    private static string FormatCommandLineToken(string token)
+    {
+        string cleaned = token.Trim().Trim('"');
+        if (cleaned.Length == 0)
+            return "\"\"";
+
+        if (cleaned.Contains(' ') || cleaned.Contains(';'))
+            return $"\"{cleaned}\"";
+
+        return cleaned;
+    }
+
+    private static List<string> SplitArgumentRespectingQuotes(string input)
+    {
+        var result = new List<string>();
+        var current = new StringBuilder();
+        bool inQuotes = false;
+
+        foreach (char ch in input)
+        {
+            if (ch == '"')
+            {
+                inQuotes = !inQuotes;
+                continue;
+            }
+
+            if (char.IsWhiteSpace(ch) && !inQuotes)
+            {
+                if (current.Length > 0)
+                {
+                    result.Add(current.ToString());
+                    current.Clear();
+                }
+                continue;
+            }
+
+            current.Append(ch);
+        }
+
+        if (current.Length > 0)
+            result.Add(current.ToString());
+
+        return result;
     }
 
     private static void AddNormalizedJar(List<string> target, string jarPath)
