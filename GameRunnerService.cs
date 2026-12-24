@@ -140,7 +140,6 @@ public sealed class GameRunnerService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        // Wymuś obecność fmlloader-*.jar na ścieżce modułów (-p), jeśli istnieje na dysku
         if (Directory.Exists(librariesDir))
         {
             foreach (string fmlJar in Directory.EnumerateFiles(librariesDir, "fmlloader-*.jar", SearchOption.AllDirectories))
@@ -187,6 +186,10 @@ public sealed class GameRunnerService
             ["${natives_directory}"] = nativesDir,
             ["${resolution_width}"] = "854",
             ["${resolution_height}"] = "480",
+            ["${launcher_name}"] = "StoneLauncher",
+            ["${launcher_version}"] = "1.0",
+            ["${clientid}"] = "0",
+            ["${auth_xuid}"] = "0",
             ["${quickPlayPath}"] = string.Empty,
             ["${quickPlaySingleplayer}"] = string.Empty,
             ["${quickPlayMultiplayer}"] = string.Empty,
@@ -214,7 +217,7 @@ public sealed class GameRunnerService
                 jvmArgTokens.Add("-p");
                 jvmArgTokens.Add(modulePathValue);
                 jvmArgTokens.Add("--add-modules");
-                jvmArgTokens.Add("cpw.mods.bootstraplauncher,cpw.mods.securejarhandler,cpw.mods.modlauncher,net.minecraftforge.fmlloader");
+                jvmArgTokens.Add("cpw.mods.bootstraplauncher,cpw.mods.securejarhandler,cpw.mods.modlauncher");
             }
 
             string[] jvmModuleArgs =
@@ -287,8 +290,21 @@ public sealed class GameRunnerService
             if (current.StartsWith("-p=", StringComparison.OrdinalIgnoreCase) ||
                 current.StartsWith("--module-path=", StringComparison.OrdinalIgnoreCase)) continue;
 
-            if (current.Equals("--add-modules", StringComparison.OrdinalIgnoreCase) ||
-                current.Equals("--add-opens", StringComparison.OrdinalIgnoreCase) ||
+            if (current.Equals("--add-modules", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 < expandedJsonJvmTokens.Count)
+                {
+                    string nextVal = expandedJsonJvmTokens[i + 1].Trim();
+                    i++;
+                    if (nextVal.Equals("ALL-MODULE-PATH", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    AddFlagValuePairIfMissing(jvmArgTokens, current, nextVal);
+                }
+                continue;
+            }
+
+            if (current.Equals("--add-opens", StringComparison.OrdinalIgnoreCase) ||
                 current.Equals("--add-exports", StringComparison.OrdinalIgnoreCase))
             {
                 if (i + 1 < expandedJsonJvmTokens.Count)
