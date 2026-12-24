@@ -140,17 +140,38 @@ public sealed class GameRunnerService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        // Wymuś obecność fmlloader-*.jar oraz wszystkich asm-*.jar na ścieżce modułów (-p)
         if (Directory.Exists(librariesDir))
         {
-            foreach (string fmlJar in Directory.EnumerateFiles(librariesDir, "fmlloader-*.jar", SearchOption.AllDirectories))
+            foreach (string pattern in new[] { "fmlloader-*.jar", "asm-*.jar" })
             {
-                string normFml = NormalizePathSafe(fmlJar);
-                if (!string.IsNullOrWhiteSpace(normFml) &&
-                    File.Exists(normFml) &&
-                    new FileInfo(normFml).Length > 0 &&
-                    !moduleJars.Contains(normFml, StringComparer.OrdinalIgnoreCase))
+                foreach (string forcedJar in Directory.EnumerateFiles(librariesDir, pattern, SearchOption.AllDirectories))
                 {
-                    moduleJars.Add(normFml);
+                    string normJar = NormalizePathSafe(forcedJar);
+                    if (!string.IsNullOrWhiteSpace(normJar) &&
+                        File.Exists(normJar) &&
+                        new FileInfo(normJar).Length > 0 &&
+                        !moduleJars.Contains(normJar, StringComparer.OrdinalIgnoreCase))
+                    {
+                        moduleJars.Add(normJar);
+                    }
+                }
+            }
+        }
+
+        foreach (string cpJar in cpEntries)
+        {
+            string fileName = Path.GetFileName(cpJar);
+            if (fileName.StartsWith("asm-", StringComparison.OrdinalIgnoreCase) ||
+                fileName.StartsWith("fmlloader-", StringComparison.OrdinalIgnoreCase))
+            {
+                string normJar = NormalizePathSafe(cpJar);
+                if (!string.IsNullOrWhiteSpace(normJar) &&
+                    File.Exists(normJar) &&
+                    new FileInfo(normJar).Length > 0 &&
+                    !moduleJars.Contains(normJar, StringComparer.OrdinalIgnoreCase))
+                {
+                    moduleJars.Add(normJar);
                 }
             }
         }
