@@ -117,6 +117,13 @@ public sealed class GameRunnerService
             AddNormalizedJar(cpEntries, clientJarCandidate);
         }
 
+        bool isModdedBootstrap = mainClass.Contains("bootstraplauncher", StringComparison.OrdinalIgnoreCase) ||
+                                 !(string.IsNullOrWhiteSpace(request.LoaderType) ||
+                                   request.LoaderType.Equals("vanilla", StringComparison.OrdinalIgnoreCase));
+
+        bool isForge = effectiveVersionId.Contains("forge", StringComparison.OrdinalIgnoreCase) ||
+                       (request.LoaderType?.Contains("forge", StringComparison.OrdinalIgnoreCase) ?? false);
+
         var candidateModuleJars = new List<string>(cpEntries);
 
         if (!usedFallbackAllLibraries && Directory.Exists(librariesDir))
@@ -140,32 +147,12 @@ public sealed class GameRunnerService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        // Wymuś obecność fmlloader-*.jar oraz wszystkich asm-*.jar na ścieżce modułów (-p)
-        if (Directory.Exists(librariesDir))
+        // Wymuś obecność fmlloader-*.jar oraz deduplikowanych asm-*.jar na ścieżce modułów (-p) dla profili modowanych
+        if (isModdedBootstrap && Directory.Exists(librariesDir))
         {
-            foreach (string pattern in new[] { "fmlloader-*.jar", "asm-*.jar" })
+            foreach (string fmlJar in Directory.EnumerateFiles(librariesDir, "fmlloader-*.jar", SearchOption.AllDirectories))
             {
-                foreach (string forcedJar in Directory.EnumerateFiles(librariesDir, pattern, SearchOption.AllDirectories))
-                {
-                    string normJar = NormalizePathSafe(forcedJar);
-                    if (!string.IsNullOrWhiteSpace(normJar) &&
-                        File.Exists(normJar) &&
-                        new FileInfo(normJar).Length > 0 &&
-                        !moduleJars.Contains(normJar, StringComparer.OrdinalIgnoreCase))
-                    {
-                        moduleJars.Add(normJar);
-                    }
-                }
-            }
-        }
-
-        foreach (string cpJar in cpEntries)
-        {
-            string fileName = Path.GetFileName(cpJar);
-            if (fileName.StartsWith("asm-", StringComparison.OrdinalIgnoreCase) ||
-                fileName.StartsWith("fmlloader-", StringComparison.OrdinalIgnoreCase))
-            {
-                string normJar = NormalizePathSafe(cpJar);
+                string normJar = NormalizePathSafe(fmlJar);
                 if (!string.IsNullOrWhiteSpace(normJar) &&
                     File.Exists(normJar) &&
                     new FileInfo(normJar).Length > 0 &&
@@ -174,11 +161,39 @@ public sealed class GameRunnerService
                     moduleJars.Add(normJar);
                 }
             }
+
+            string[] asmPrefixes = ["asm-tree-", "asm-commons-", "asm-util-", "asm-analysis-", "asm-"];
+            var allAsmCandidates = Directory.EnumerateFiles(librariesDir, "asm-*.jar", SearchOption.AllDirectories)
+                .Concat(cpEntries.Where(j => Path.GetFileName(j).StartsWith("asm-", StringComparison.OrdinalIgnoreCase)))
+                .Select(NormalizePathSafe)
+                .Where(j => !string.IsNullOrWhiteSpace(j) && File.Exists(j) && new FileInfo(j).Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (string prefix in asmPrefixes)
+            {
+                string? bestAsm = allAsmCandidates
+                    .Where(jar => Path.GetFileName(jar).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(jar => IsStableRelease(Path.GetFileName(jar)))
+                    .ThenByDescending(jar => ExtractVersionScore(Path.GetFileName(jar), prefix))
+                    .ThenByDescending(jar => File.GetLastWriteTimeUtc(jar))
+                    .FirstOrDefault();
+
+                if (!string.IsNullOrWhiteSpace(bestAsm) &&
+                    !moduleJars.Contains(bestAsm, StringComparer.OrdinalIgnoreCase))
+                {
+                    moduleJars.Add(bestAsm);
+                }
+            }
         }
 
         var moduleJarSet = new HashSet<string>(moduleJars, StringComparer.OrdinalIgnoreCase);
+
+        // DLA VANILLI: nie usuwaj niczego z classpathu (-cp)!
         var filteredCpEntries = SelectDeduplicatedClasspathJars(
-                cpEntries.Where(jar => !moduleJarSet.Contains(NormalizePathSafe(jar))))
+                isModdedBootstrap
+                    ? cpEntries.Where(jar => !moduleJarSet.Contains(NormalizePathSafe(jar)))
+                    : cpEntries)
             .Select(NormalizePathSafe)
             .Where(j => !string.IsNullOrWhiteSpace(j) && File.Exists(j) && new FileInfo(j).Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -223,13 +238,6 @@ public sealed class GameRunnerService
             $"-Xmx{safeMaxRam}M",
             $"-Djava.library.path={nativesDir}"
         };
-
-        bool isModdedBootstrap = mainClass.Contains("bootstraplauncher", StringComparison.OrdinalIgnoreCase) ||
-                                 !(string.IsNullOrWhiteSpace(request.LoaderType) ||
-                                   request.LoaderType.Equals("vanilla", StringComparison.OrdinalIgnoreCase));
-
-        bool isForge = effectiveVersionId.Contains("forge", StringComparison.OrdinalIgnoreCase) ||
-                       (request.LoaderType?.Contains("forge", StringComparison.OrdinalIgnoreCase) ?? false);
 
         if (isModdedBootstrap)
         {
